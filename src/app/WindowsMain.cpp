@@ -16,9 +16,13 @@
 #include <memory>
 #include <string>
 
+#ifdef CreateWindow
+#undef CreateWindow
+#endif
+
 namespace {
 constexpr int kToolbarHeight=76;constexpr int kAddressId=1001;constexpr int kGoId=1002;constexpr int kBackId=1003;constexpr int kForwardId=1004;constexpr int kReloadId=1005;
-HWND g_address{};HWND g_host{};std::unique_ptr<arbor::storage::Database> g_database;std::unique_ptr<arbor::services::BrowserService> g_browser;std::unique_ptr<arbor::services::HistoryService> g_history;std::unique_ptr<arbor::services::BookmarkService> g_bookmarks;std::unique_ptr<arbor::services::SettingsService> g_settings;std::unique_ptr<arbor::services::DownloadService> g_downloads;std::unique_ptr<arbor::services::PermissionManager> g_permissions;std::unique_ptr<arbor::ui_api::UiApiDispatcher> g_uiApi;arbor::WindowId g_activeWindowId{};arbor::TabId g_activeTabId{};
+HWND g_address{};HWND g_host{};WNDPROC g_oldAddressProc{};std::unique_ptr<arbor::storage::Database> g_database;std::unique_ptr<arbor::services::BrowserService> g_browser;std::unique_ptr<arbor::services::HistoryService> g_history;std::unique_ptr<arbor::services::BookmarkService> g_bookmarks;std::unique_ptr<arbor::services::SettingsService> g_settings;std::unique_ptr<arbor::services::DownloadService> g_downloads;std::unique_ptr<arbor::services::PermissionManager> g_permissions;std::unique_ptr<arbor::ui_api::UiApiDispatcher> g_uiApi;arbor::WindowId g_activeWindowId{};arbor::TabId g_activeTabId{};
 std::string WideToUtf8(const std::wstring& value){if(value.empty())return{};int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),nullptr,0,nullptr,nullptr);if(n<=0)return{};std::string out(static_cast<std::size_t>(n),'\0');WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),out.data(),n,nullptr,nullptr);return out;}
 std::wstring Utf8ToWide(const std::string& value){if(value.empty())return{};int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),nullptr,0);if(n<=0)return L"about:blank";std::wstring out(static_cast<std::size_t>(n),L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),out.data(),n);return out;}
 std::filesystem::path ExecutablePath(){std::wstring b(32768,L'\0');DWORD n=GetModuleFileNameW(nullptr,b.data(),static_cast<DWORD>(b.size()));if(!n||n>=b.size())return std::filesystem::current_path()/L"Arbor.exe";b.resize(n);return b;}
