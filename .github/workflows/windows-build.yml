@@ -1,0 +1,63 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows x64 / CEF
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache pinned CEF archive
+        uses: actions/cache@v4
+        with:
+          path: third_party/downloads
+          key: cef-${{ hashFiles('config/cef-version.txt') }}-windows-2022
+          restore-keys: |
+            cef-${{ hashFiles('config/cef-version.txt') }}-
+
+      - name: Download and extract CEF
+        shell: pwsh
+        run: ./tools/setup-cef.ps1 -KeepArchive
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -S . -B out/build/ci -G "Visual Studio 17 2022" -A x64 `
+            -DARBOR_BUILD_WINDOWS_APP=ON `
+            -DARBOR_BUILD_TESTS=ON `
+            -DARBOR_ENABLE_CEF=ON `
+            -DARBOR_CEF_ROOT="${{ github.workspace }}/third_party/cef"
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build out/build/ci --config Release --target ALL_BUILD --parallel 4
+
+      - name: Run tests
+        shell: pwsh
+        run: ctest --test-dir out/build/ci -C Release --output-on-failure
+
+      - name: Upload portable build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arbor-windows-x64-Release
+          path: out/build/ci/Release/
+          if-no-files-found: error
+          retention-days: 14
