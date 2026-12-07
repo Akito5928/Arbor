@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.25)
 option(ARBOR_ENABLE_CEF "Build CEF browser integration (requires a local CEF SDK)" OFF)
 project(Arbor VERSION 1.0.0 LANGUAGES C CXX)
+
+if(MSVC)
+    # The prebuilt CEF distribution's libcef_dll_wrapper uses the static CRT (/MT).
+    # Keep every Arbor target and locally built dependency on the same runtime.
+    cmake_policy(SET CMP0091 NEW)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "MSVC runtime library (match prebuilt CEF)" FORCE)
+endif()
 if(WIN32 AND ARBOR_ENABLE_CEF)
     set(CMAKE_CONFIGURATION_TYPES "Release" CACHE STRING "CEF bootstrap builds are Release-only" FORCE)
     set(USE_SANDBOX ON CACHE BOOL "Enable the CEF sandbox" FORCE)
