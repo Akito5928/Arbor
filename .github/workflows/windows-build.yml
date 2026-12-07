@@ -11,6 +11,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'tools/**'
+      - '.github/workflows/windows-build.yml'
   pull_request:
     branches: [main]
     paths:
@@ -21,6 +22,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'tools/**'
+      - '.github/workflows/windows-build.yml'
   workflow_dispatch:
 
 permissions:
@@ -34,19 +36,23 @@ jobs:
   build:
     name: Windows x64 / CEF
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Cache pinned CEF archive
+      # Cache both the downloaded archive and the expanded SDK. Once the
+      # first extraction succeeds, later runs skip the expensive work.
+      - name: Cache pinned CEF SDK
         uses: actions/cache@v4
         with:
-          path: third_party/downloads
-          key: cef-${{ hashFiles('config/cef-version.txt') }}-windows-2022
+          path: |
+            third_party/downloads
+            third_party/cef
+          key: cef-sdk-${{ hashFiles('config/cef-version.txt') }}-windows-2022
           restore-keys: |
-            cef-${{ hashFiles('config/cef-version.txt') }}-
+            cef-sdk-${{ hashFiles('config/cef-version.txt') }}-
 
       - name: Download and extract CEF
         shell: pwsh
