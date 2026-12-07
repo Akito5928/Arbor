@@ -21,4 +21,5 @@ public:
     static void Focus(bool focused);
     static void Key(UINT message,WPARAM key,LPARAM data);
 };
+} // namespace arbor::cef
 #endif
