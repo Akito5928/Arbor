@@ -65,7 +65,7 @@ public: explicit ArborClient(Runtime* runtime):runtime_(runtime){}
  void OnAfterCreated(CefRefPtr<CefBrowser> browser)override; void OnBeforeClose(CefRefPtr<CefBrowser> browser)override;
  void OnLoadEnd(CefRefPtr<CefBrowser> browser,CefRefPtr<CefFrame> frame,int statusCode)override;
  void OnTitleChange(CefRefPtr<CefBrowser> browser,const CefString& title)override;
- bool GetViewRect(CefRefPtr<CefBrowser> browser,CefRect& rect)override;
+ void GetViewRect(CefRefPtr<CefBrowser> browser,CefRect& rect)override;
  void OnPaint(CefRefPtr<CefBrowser> browser,PaintElementType type,const RectList& dirtyRects,const void* buffer,int width,int height)override;
  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser,CefRefPtr<CefFrame> frame,CefRefPtr<CefRequest> request,bool userGesture,bool isRedirect)override;
  bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,CefRefPtr<CefFrame> frame,CefProcessId sourceProcess,CefRefPtr<CefProcessMessage> message)override;
@@ -80,7 +80,7 @@ private:Runtime* runtime_;CefRefPtr<CefMessageRouterRendererSide> rendererRouter
 class Runtime {
 public:
  HWND host{};CefRefPtr<CefBrowser> browser;CefRefPtr<ArborClient> client;CefRefPtr<CefRequestContext> requestContext;std::mutex mutex;std::condition_variable closedCv;std::vector<unsigned char> pixels;int viewWidth{},viewHeight{},paintWidth{},paintHeight{};bool initialized{},closed{false};std::wstring startUrl;std::wstring cachePath;std::wstring logPath;std::filesystem::path uiRoot;std::string uiEntry{"index.html"};ui_api::UiApiDispatcher* dispatcher{};ui_api::UiCallContext uiContext;CefRefPtr<CefMessageRouterBrowserSide> messageRouter;std::unique_ptr<UiQueryHandler> messageHandler;
- void CreateBrowser(){CefWindowInfo wi;wi.SetAsWindowless(host,false);CefBrowserSettings bs;bs.windowless_frame_rate=60;CefRequestContextSettings rs;if(!uiContext.privateMode)CefString(&rs.cache_path)=cachePath;requestContext=CefRequestContext::CreateContext(rs,nullptr);client=new ArborClient(this);CefBrowserHost::CreateBrowser(wi,client,CefString(startUrl),bs,nullptr,requestContext);}
+ void CreateBrowser(){CefWindowInfo wi;wi.SetAsWindowless(host);CefBrowserSettings bs;bs.windowless_frame_rate=60;CefRequestContextSettings rs;if(!uiContext.privateMode)CefString(&rs.cache_path)=cachePath;requestContext=CefRequestContext::CreateContext(rs,nullptr);client=new ArborClient(this);CefBrowserHost::CreateBrowser(wi,client,CefString(startUrl),bs,nullptr,requestContext);}
  void OnCreated(CefRefPtr<CefBrowser> b){std::scoped_lock l(mutex);browser=b;closed=false;}
  void OnClosed(){std::scoped_lock l(mutex);browser=nullptr;closed=true;closedCv.notify_all();}
  void SetPaint(const void* data,int w,int h){if(w<=0||h<=0||static_cast<std::uint64_t>(w)*static_cast<std::uint64_t>(h)>100000000)return;{std::scoped_lock l(mutex);paintWidth=w;paintHeight=h;pixels.resize(static_cast<std::size_t>(w)*static_cast<std::size_t>(h)*4);std::memcpy(pixels.data(),data,pixels.size());}PostMessageW(host,kPaintMessage,0,0);}
@@ -89,7 +89,7 @@ public:
 void ArborClient::OnAfterCreated(CefRefPtr<CefBrowser> b){runtime_->OnCreated(b);CefMessageRouterConfig config;runtime_->messageRouter=CefMessageRouterBrowserSide::Create(config);runtime_->messageHandler=std::make_unique<UiQueryHandler>(runtime_);runtime_->messageRouter->AddHandler(runtime_->messageHandler.get(),true);}
 void ArborClient::OnBeforeClose(CefRefPtr<CefBrowser> b){if(runtime_->messageRouter){runtime_->messageRouter->OnBeforeClose(b);runtime_->messageRouter->RemoveHandler(runtime_->messageHandler.get());runtime_->messageHandler.reset();runtime_->messageRouter=nullptr;}runtime_->OnClosed();}
 void ArborClient::OnLoadEnd(CefRefPtr<CefBrowser>,CefRefPtr<CefFrame>,int){}void ArborClient::OnTitleChange(CefRefPtr<CefBrowser>,const CefString&){}
-bool ArborClient::GetViewRect(CefRefPtr<CefBrowser>,CefRect& r){std::scoped_lock l(runtime_->mutex);r=CefRect(0,0,std::max(1,runtime_->viewWidth),std::max(1,runtime_->viewHeight));return true;}
+void ArborClient::GetViewRect(CefRefPtr<CefBrowser>,CefRect& r){std::scoped_lock l(runtime_->mutex);r=CefRect(0,0,std::max(1,runtime_->viewWidth),std::max(1,runtime_->viewHeight));return true;}
 void ArborClient::OnPaint(CefRefPtr<CefBrowser>,PaintElementType type,const RectList&,const void* buffer,int w,int h){if(type==PET_VIEW)runtime_->SetPaint(buffer,w,h);}
 bool ArborClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,CefRefPtr<CefFrame> frame,CefRefPtr<CefRequest>,bool,bool){if(runtime_->messageRouter)runtime_->messageRouter->OnBeforeBrowse(browser,frame);return false;}
 bool ArborClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,CefRefPtr<CefFrame> frame,CefProcessId source,CefRefPtr<CefProcessMessage> message){return runtime_->messageRouter&&runtime_->messageRouter->OnProcessMessageReceived(browser,frame,source,message);}
