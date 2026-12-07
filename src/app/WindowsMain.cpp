@@ -1,0 +1,108 @@
+#include "arbor/core/Logger.h"
+#include "arbor/core/PortablePaths.h"
+#include "arbor/storage/Database.h"
+#include "arbor/services/BrowserService.h"
+#include "arbor/services/DataServices.h"
+#include "arbor/ui_api/UiApiDispatcher.h"
+#include "arbor/ui_pack/UiPackManager.h"
+#ifdef ARBOR_WITH_CEF
+#include "arbor/cef/CefRuntime.h"
+#endif
+#include <windows.h>
+#include <windowsx.h>
+#include <windowsx.h>
+#include <algorithm>
+#include <filesystem>
+#include <memory>
+#include <string>
+
+namespace {
+constexpr int kToolbarHeight=76;constexpr int kAddressId=1001;constexpr int kGoId=1002;constexpr int kBackId=1003;constexpr int kForwardId=1004;constexpr int kReloadId=1005;
+HWND g_address{};HWND g_host{};std::unique_ptr<arbor::storage::Database> g_database;std::unique_ptr<arbor::services::BrowserService> g_browser;std::unique_ptr<arbor::services::HistoryService> g_history;std::unique_ptr<arbor::services::BookmarkService> g_bookmarks;std::unique_ptr<arbor::services::SettingsService> g_settings;std::unique_ptr<arbor::services::DownloadService> g_downloads;std::unique_ptr<arbor::services::PermissionManager> g_permissions;std::unique_ptr<arbor::ui_api::UiApiDispatcher> g_uiApi;arbor::WindowId g_activeWindowId{};arbor::TabId g_activeTabId{};
+std::string WideToUtf8(const std::wstring& value){if(value.empty())return{};int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),nullptr,0,nullptr,nullptr);if(n<=0)return{};std::string out(static_cast<std::size_t>(n),'\0');WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),out.data(),n,nullptr,nullptr);return out;}
+std::wstring Utf8ToWide(const std::string& value){if(value.empty())return{};int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),nullptr,0);if(n<=0)return L"about:blank";std::wstring out(static_cast<std::size_t>(n),L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),out.data(),n);return out;}
+std::filesystem::path ExecutablePath(){std::wstring b(32768,L'\0');DWORD n=GetModuleFileNameW(nullptr,b.data(),static_cast<DWORD>(b.size()));if(!n||n>=b.size())return std::filesystem::current_path()/L"Arbor.exe";b.resize(n);return b;}
+void NavigateAddress(){if(!g_address||!g_browser)return;int n=GetWindowTextLengthW(g_address);std::wstring url(static_cast<std::size_t>(n)+1,L'\0');GetWindowTextW(g_address,url.data(),n+1);url.resize(n);if(url.empty())return;if(url.find(L"://")==std::wstring::npos&&url!=L"about:blank"){if(url.find(L' ')==std::wstring::npos&&url.find(L'.')!=std::wstring::npos)url=L"https://"+url;else url=L"https://www.google.com/search?q="+url;}const auto utf8=WideToUtf8(url);if(!arbor::services::IsAllowedNavigationUrl(utf8)){MessageBeep(MB_ICONWARNING);return;}if(g_activeTabId&&g_browser->Navigate(g_activeTabId,utf8)){
+#ifdef ARBOR_WITH_CEF
+ arbor::cef::CefRuntime::Navigate(url);
+#endif
+ }}
+void NavigateHistory(bool back){if(!g_browser||!g_activeTabId)return;const bool ok=back?g_browser->GoBack(g_activeTabId):g_browser->GoForward(g_activeTabId);if(!ok)return;const auto* tab=g_browser->FindTab(g_activeTabId);if(!tab)return;if(g_address)SetWindowTextW(g_address,Utf8ToWide(tab->url).c_str());
+#ifdef ARBOR_WITH_CEF
+ arbor::cef::CefRuntime::Navigate(Utf8ToWide(tab->url));
+#endif
+}
+
+LRESULT CALLBACK AddressProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){if(msg==WM_KEYDOWN&&wp==VK_RETURN){NavigateAddress();return 0;}if(msg==WM_KEYDOWN&&wp==VK_ESCAPE&&g_browser&&g_activeTabId){if(const auto* tab=g_browser->FindTab(g_activeTabId))SetWindowTextW(hwnd,Utf8ToWide(tab->url).c_str());return 0;}return CallWindowProcW(g_oldAddressProc,hwnd,msg,wp,lp);}
+LRESULT CALLBACK WindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){switch(msg){case WM_CREATE:{g_host=hwnd;CreateWindowExW(0,L"BUTTON",L"←",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,12,16,34,34,hwnd,reinterpret_cast<HMENU>(kBackId),GetModuleHandleW(nullptr),nullptr);CreateWindowExW(0,L"BUTTON",L"→",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,50,16,34,34,hwnd,reinterpret_cast<HMENU>(kForwardId),GetModuleHandleW(nullptr),nullptr);CreateWindowExW(0,L"BUTTON",L"↻",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,88,16,34,34,hwnd,reinterpret_cast<HMENU>(kReloadId),GetModuleHandleW(nullptr),nullptr);g_address=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"https://example.com",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,130,16,700,34,hwnd,reinterpret_cast<HMENU>(kAddressId),GetModuleHandleW(nullptr),nullptr);g_oldAddressProc=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(g_address,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(AddressProc)));CreateWindowExW(0,L"BUTTON",L"Go",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,842,16,60,34,hwnd,reinterpret_cast<HMENU>(kGoId),GetModuleHandleW(nullptr),nullptr);CreateWindowExW(0,L"STATIC",L"Arbor 1.0.0",WS_CHILD|WS_VISIBLE,12,52,400,18,hwnd,nullptr,GetModuleHandleW(nullptr),nullptr);return 0;}case WM_COMMAND:
+ if(LOWORD(wp)==kGoId){NavigateAddress();return 0;}
+ if(LOWORD(wp)==kBackId){NavigateHistory(true);return 0;}
+ if(LOWORD(wp)==kForwardId){NavigateHistory(false);return 0;}
+ if(LOWORD(wp)==kReloadId){
+#ifdef ARBOR_WITH_CEF
+ arbor::cef::CefRuntime::Reload();
+#endif
+ return 0;}
+ break;case WM_APP+41:InvalidateRect(hwnd,nullptr,FALSE);return 0;case WM_SIZE:{int w=LOWORD(lp),h=HIWORD(lp);if(g_address){MoveWindow(g_address,130,16,std::max(100,w-220),34,TRUE);HWND go=GetDlgItem(hwnd,kGoId);if(go)MoveWindow(go,w-76,16,64,34,TRUE);}
+#ifdef ARBOR_WITH_CEF
+ arbor::cef::CefRuntime::Resize(std::max(1,w),std::max(1,h-kToolbarHeight));
+#endif
+ return 0;}case WM_PAINT:{PAINTSTRUCT ps;HDC dc=BeginPaint(hwnd,&ps);RECT r;GetClientRect(hwnd,&r);FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));RECT content{0,kToolbarHeight,r.right,r.bottom};
+#ifdef ARBOR_WITH_CEF
+ arbor::cef::CefRuntime::Paint(dc,0,kToolbarHeight,r.right,r.bottom-kToolbarHeight);
+#else
+ SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(230,230,230));DrawTextW(dc,L"CEF SDK is not configured.\n\nPlace the CEF Standard Binary Distribution in the project-local third_party/cef folder, then build with ARBOR_ENABLE_CEF=ON.", -1,&content,DT_CENTER|DT_VCENTER|DT_WORDBREAK);
+#endif
+ EndPaint(hwnd,&ps);return 0;}case WM_MOUSEMOVE:
+#ifdef ARBOR_WITH_CEF
+ if(GET_Y_LPARAM(lp)>=kToolbarHeight)arbor::cef::CefRuntime::MouseMove(GET_X_LPARAM(lp),GET_Y_LPARAM(lp)-kToolbarHeight);
+#endif
+ return 0;case WM_LBUTTONDOWN:case WM_LBUTTONUP:case WM_RBUTTONDOWN:case WM_RBUTTONUP:case WM_MBUTTONDOWN:case WM_MBUTTONUP:
+#ifdef ARBOR_WITH_CEF
+ if(GET_Y_LPARAM(lp)>=kToolbarHeight){int b=msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP?1:(msg==WM_MBUTTONDOWN||msg==WM_MBUTTONUP?2:3);bool down=msg==WM_LBUTTONDOWN||msg==WM_MBUTTONDOWN||msg==WM_RBUTTONDOWN;arbor::cef::CefRuntime::MouseButton(GET_X_LPARAM(lp),GET_Y_LPARAM(lp)-kToolbarHeight,b,down);SetFocus(hwnd);}
+#endif
+ return 0;case WM_MOUSEWHEEL:
+#ifdef ARBOR_WITH_CEF
+ {POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(hwnd,&p);if(p.y>=kToolbarHeight)arbor::cef::CefRuntime::MouseWheel(p.x,p.y-kToolbarHeight,GET_WHEEL_DELTA_WPARAM(wp));}
+#endif
+ return 0;case WM_SETFOCUS:
+#ifdef ARBOR_WITH_CEF
+ arbor::cef::CefRuntime::Focus(true);
+#endif
+ return 0;case WM_KILLFOCUS:
+#ifdef ARBOR_WITH_CEF
+ arbor::cef::CefRuntime::Focus(false);
+#endif
+ return 0;case WM_KEYDOWN:case WM_KEYUP:case WM_CHAR:case WM_SYSKEYDOWN:case WM_SYSKEYUP:
+ if(GetFocus()==g_address&&msg==WM_KEYDOWN&&wp==VK_RETURN){NavigateAddress();return 0;}
+#ifdef ARBOR_WITH_CEF
+ if(GetFocus()!=g_address)arbor::cef::CefRuntime::Key(msg,wp,lp);
+#endif
+ return 0;case WM_DESTROY:PostQuitMessage(0);return 0;}return DefWindowProcW(hwnd,msg,wp,lp);}
+}
+int RunArborApplication(HINSTANCE instance,int show,void* sandboxInfo){
+#ifdef ARBOR_WITH_CEF
+ const int subprocess=arbor::cef::CefRuntime::ExecuteSubprocess(instance,sandboxInfo);if(subprocess>=0)return subprocess;
+#endif
+ const auto paths=arbor::PortablePaths::FromExecutable(ExecutablePath());std::error_code ec;std::filesystem::create_directories(paths.dataDirectory,ec);std::filesystem::create_directories(paths.profilesDirectory,ec);std::filesystem::create_directories(paths.uiPacksDirectory,ec);std::filesystem::create_directories(paths.logsDirectory,ec);std::filesystem::create_directories(paths.temporaryDirectory,ec);
+ arbor::Logger::Instance().Open(paths.logsDirectory/"arbor.log");arbor::Logger::Instance().Write(arbor::LogLevel::Info,"Arbor 1.0.0 starting in Portable Mode.");
+ g_database=std::make_unique<arbor::storage::Database>();if(!g_database->Open(paths.dataDirectory/"arbor.db")||!arbor::storage::InitializeSchema(*g_database)){arbor::Logger::Instance().Write(arbor::LogLevel::Error,"Database initialization failed.");MessageBoxW(nullptr,L"Arbor could not initialize its local database.",L"Arbor startup error",MB_OK|MB_ICONERROR);return 1;}
+ g_browser=std::make_unique<arbor::services::BrowserService>(*g_database);g_history=std::make_unique<arbor::services::HistoryService>(*g_database);g_bookmarks=std::make_unique<arbor::services::BookmarkService>(*g_database);g_settings=std::make_unique<arbor::services::SettingsService>(*g_database);g_downloads=std::make_unique<arbor::services::DownloadService>(*g_database);g_permissions=std::make_unique<arbor::services::PermissionManager>(*g_database);if(!g_browser->Initialize()){MessageBoxW(nullptr,L"Arbor could not restore browser state.",L"Arbor startup error",MB_OK|MB_ICONERROR);return 1;}g_browser->SetPrivateSessionClosedCallback([](std::uint64_t session){if(g_downloads)g_downloads->ClearPrivateSession(session);if(g_permissions)g_permissions->ClearPrivateSession(session);});g_uiApi=std::make_unique<arbor::ui_api::UiApiDispatcher>(*g_browser,*g_history,*g_bookmarks,*g_settings,*g_downloads,*g_permissions);auto profiles=g_browser->Profiles();if(profiles.empty())return 1;if(g_browser->Windows().empty()){auto w=g_browser->CreateWindow(profiles.front().id);if(w)g_browser->CreateTab(w->id,"https://example.com");}else{auto existing=g_browser->Windows().front();if(g_browser->TabsForWindow(existing.id).empty())g_browser->CreateTab(existing.id,"https://example.com");}
+ WNDCLASSEXW wc{sizeof(wc)};wc.lpfnWndProc=WindowProc;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);wc.hbrBackground=static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));wc.lpszClassName=L"ArborMainWindow";if(!RegisterClassExW(&wc)){MessageBoxW(nullptr,L"Could not register Arbor window class.",L"Arbor",MB_OK|MB_ICONERROR);return 1;}
+ HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"Arbor 1.0.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1200,800,nullptr,nullptr,instance,nullptr);if(!hwnd)return 1;ShowWindow(hwnd,show);UpdateWindow(hwnd);
+#ifdef ARBOR_WITH_CEF
+ std::filesystem::path cache=paths.profilesDirectory/L"1"/L"cef-cache";arbor::ui_api::UiCallContext uiContext;auto windows=g_browser->Windows();std::wstring initialUrl=L"https://example.com";if(!windows.empty()){g_activeWindowId=windows.front().id;g_activeTabId=windows.front().activeTabId;uiContext.profileId=static_cast<std::int64_t>(windows.front().profileId);uiContext.windowId=windows.front().id;auto profile=std::find_if(profiles.begin(),profiles.end(),[&](const auto& p){return p.id==windows.front().profileId;});if(profile!=profiles.end())cache=paths.applicationDirectory/std::filesystem::path(profile->storagePath)/L"cef-cache";uiContext.privateMode=windows.front().mode==arbor::BrowsingMode::Private;uiContext.privateSessionId=windows.front().privateSessionId;auto tabs=g_browser->TabsForWindow(windows.front().id);auto active=std::find_if(tabs.begin(),tabs.end(),[&](const auto& t){return t.id==windows.front().activeTabId;});if(active!=tabs.end())initialUrl=Utf8ToWide(active->url);if(g_address)SetWindowTextW(g_address,initialUrl.c_str());}arbor::ui_pack::UiPackManager packManager(paths.uiPacksDirectory,*g_database);auto activePack=packManager.Active();std::filesystem::path uiRoot=paths.applicationDirectory/L"resources"/L"vanilla_ui";std::string uiEntry="index.html";std::filesystem::create_directories(cache,ec);if(activePack){uiRoot=activePack->directory;uiEntry=activePack->manifest.entry;uiContext.permissions=activePack->grantedPermissions;}else{uiContext.permissions={"tabs.read","tabs.create","tabs.close","tabs.reorder","navigation.control","history.read","history.clear","bookmarks.read","bookmarks.write","downloads.read","settings.read","settings.write","permissions.read","permissions.manage"};}if(!arbor::cef::CefRuntime::Initialize(instance,hwnd,cache.wstring(),initialUrl,(paths.logsDirectory/L"cef.log").wstring(),sandboxInfo,g_uiApi.get(),uiContext,uiRoot,uiEntry)){MessageBoxW(hwnd,L"CEF initialization failed. Check the bundled CEF runtime files.",L"Arbor",MB_OK|MB_ICONERROR);DestroyWindow(hwnd);return 1;}RECT client;GetClientRect(hwnd,&client);arbor::cef::CefRuntime::Resize(client.right,client.bottom-kToolbarHeight);
+#endif
+ MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
+#ifdef ARBOR_WITH_CEF
+ arbor::cef::CefRuntime::Shutdown();
+#endif
+ g_browser.reset();g_uiApi.reset();g_history.reset();g_bookmarks.reset();g_settings.reset();g_downloads.reset();g_permissions.reset();g_database.reset();arbor::Logger::Instance().Write(arbor::LogLevel::Info,"Arbor shutdown.");arbor::Logger::Instance().Close();return static_cast<int>(msg.wParam);
+}
+
+#ifdef ARBOR_WITH_CEF
+#include "include/cef_sandbox_win.h"
+extern "C" __declspec(dllexport) int RunWinMain(HINSTANCE instance,LPWSTR,int show,void* sandboxInfo,cef_version_info_t*){return RunArborApplication(instance,show,sandboxInfo);}
+#else
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){return RunArborApplication(instance,show,nullptr);}
+#endif

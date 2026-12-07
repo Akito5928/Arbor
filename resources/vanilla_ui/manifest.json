@@ -1,0 +1,13 @@
+{
+  "id": "arbor.vanilla",
+  "name": "Arbor Vanilla UI",
+  "version": "1.0.0",
+  "arborVersion": "1.0.0",
+  "uiApiVersion": "1.0",
+  "entry": "index.html",
+  "permissions": [
+    "tabs.read", "tabs.create", "tabs.close", "tabs.reorder", "navigation.control",
+    "history.read", "history.clear", "bookmarks.read", "bookmarks.write",
+    "downloads.read", "settings.read", "settings.write", "permissions.read", "permissions.manage"
+  ]
+}
