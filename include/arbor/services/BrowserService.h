@@ -1,4 +1,7 @@
 #pragma once
+#ifdef CreateWindow
+#undef CreateWindow
+#endif
 #include "arbor/core/BrowserState.h"
 #include "arbor/core/WindowState.h"
 #include "arbor/privacy/PrivateSessionManager.h"
