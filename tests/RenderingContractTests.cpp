@@ -11,15 +11,15 @@ int main() {
     static_assert(static_cast<unsigned>(SurfaceRole::BrowserUi) !=
                   static_cast<unsigned>(SurfaceRole::WebContent));
 
-    assert(PixelSize{1920, 1080}.IsValid());
-    assert(!PixelSize{0, 1080}.IsValid());
-    assert(!PixelSize{20000, 1080}.IsValid());
+    assert((PixelSize{1920, 1080}.IsValid()));
+    assert((!PixelSize{0, 1080}.IsValid()));
+    assert((!PixelSize{20000, 1080}.IsValid()));
 
     const PixelSize size{1920, 1080};
-    assert(DamageRect{0, 0, 1920, 1080}.Fits(size));
-    assert(!DamageRect{-1, 0, 10, 10}.Fits(size));
-    assert(!DamageRect{1910, 0, 20, 10}.Fits(size));
-    assert(!DamageRect{0, 0, 0, 10}.Fits(size));
+    assert((DamageRect{0, 0, 1920, 1080}.Fits(size)));
+    assert((!DamageRect{-1, 0, 10, 10}.Fits(size)));
+    assert((!DamageRect{1910, 0, 20, 10}.Fits(size)));
+    assert((!DamageRect{0, 0, 0, 10}.Fits(size)));
 
     FrameMetadata frame;
     frame.sequence = 1;
