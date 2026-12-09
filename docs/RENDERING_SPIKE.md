@@ -1,22 +1,30 @@
-# CEF Rendering Spike - Blocking Technical Decision
+# CEF Rendering Spike
 
-Arbor's defining requirement is full UI replacement, including flexible placement of browser content, overlays, menus and custom interaction surfaces. A child-HWND browser is simpler but has airspace/composition limitations. Windowless rendering (OSR) offers control over composition but requires careful implementation of paint scheduling, input, focus, IME, accessibility, DPI, popup widgets, drag/drop and GPU acceleration.
+This spike is governed by [Phase 1 Rendering Design](PHASE1_RENDERING_DESIGN.md).
 
-## Candidate direction
+## Blocking decision
 
-Evaluate CEF OSR with accelerated paint and a D3D11 composition path first. Do not declare it production-ready until validated against the exact pinned CEF binary distribution.
+Arbor requires independent browser UI and web-content surfaces that can be composed freely. A child-HWND browser is a useful baseline but its airspace limitations prevent it from being accepted as the final renderer without a demonstrated solution.
+
+The preferred candidate is CEF Windowless Rendering (OSR) with accelerated paint, D3D11 shared-texture composition and DirectComposition. This remains a candidate until the exact pinned CEF SDK and runtime pass the validation gates.
 
 ## Required proof
 
-- Render a live page and HTML UI surface in one top-level window.
-- Resize and move content without tearing or stale frames.
+- Render independent UI and web-content surfaces in one top-level window.
+- Verify alpha composition and arbitrary UI overlays.
+- Resize and move surfaces without tearing, stale frames or flicker.
 - Verify 100%, 125%, 150% and 200% DPI behavior.
-- Verify keyboard focus, mouse capture, wheel, touchpad gestures and IME text input.
-- Verify popup widgets, context menus, file dialogs, downloads and DevTools behavior.
-- Verify GPU acceleration and software fallback.
+- Verify keyboard focus, mouse capture, wheel, touchpad gestures and IME.
+- Verify popup widgets, context menus, file dialogs, downloads and DevTools.
+- Verify GPU acceleration, software fallback and device-loss recovery.
 - Verify multiple tabs and windows do not block the UI thread.
 - Verify CEF sandbox and subprocess startup in a portable folder layout.
+- Measure frame pacing and CPU/GPU utilization during long-running tests.
 
-## Decision gate
+## Decision rule
 
-Compare OSR against a child-HWND baseline using the same CEF version. Choose the least complex architecture that meets full UI Pack composition requirements. Keep the CEF version and toolchain pinned only after the sample builds and passes this spike.
+Do not select a renderer solely because it compiles. Choose the least complex supported architecture that passes composition, input, DPI, lifecycle and stability tests.
+
+If the accelerated shared-texture path is unavailable or unstable in the pinned CEF build, record the limitation and evaluate alternatives before integrating a renderer into the product.
+
+The existing software OnPaint + DIB implementation is a diagnostic baseline only. Its presence is not evidence that the flicker issue is resolved.
