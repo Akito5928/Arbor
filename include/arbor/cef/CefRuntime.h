@@ -14,6 +14,7 @@ public:
     static void Navigate(const std::wstring& url);
     static void Reload();
     static void Resize(int width,int height);
+    static void SetToolbarHeight(int height);
     static void Paint(HDC target,int x,int y,int width,int height);
     static void MouseMove(int x,int y,bool leave=false);
     static void MouseButton(int x,int y,int button,bool down,int modifiers=0);
