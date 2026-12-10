@@ -11,10 +11,6 @@
       <stop offset="1" stop-color="#ff001c"/>
     </linearGradient>
   </defs>
-
-  <!-- Left stroke and asymmetric crossbar of the A. -->
-  <path fill="url(#green)" d="M512 110 125 865h137l84-163h196l57-111H403l109-213V110Z"/>
-
-  <!-- Right stroke of the A. -->
-  <path fill="url(#red)" d="M512 110v268l252 487h135L512 110Z"/>
+  <path fill="url(#green)" d="M512 110 L125 865 H262 L346 702 H542 L599 591 H403 L512 378 Z"/>
+  <path fill="url(#red)" d="M512 110 V378 L764 865 H899 Z"/>
 </svg>
