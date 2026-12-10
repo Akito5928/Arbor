@@ -8,6 +8,9 @@
 #ifdef ARBOR_WITH_CEF
 #include "arbor/cef/CefRuntime.h"
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <windowsx.h>
 #include <windowsx.h>
@@ -82,7 +85,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){switch(msg){
 #endif
  return 0;case WM_LBUTTONDOWN:case WM_LBUTTONUP:case WM_RBUTTONDOWN:case WM_RBUTTONUP:case WM_MBUTTONDOWN:case WM_MBUTTONUP:
 #ifdef ARBOR_WITH_CEF
- if(GET_Y_LPARAM(lp)>=kToolbarHeight){int b=msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP?1:(msg==WM_MBUTTONDOWN||msg==WM_MBUTTONUP?2:3);bool down=msg==WM_LBUTTONDOWN||msg==WM_MBUTTONDOWN||msg==WM_RBUTTONDOWN;arbor::cef::CefRuntime::MouseButton(GET_X_LPARAM(lp),GET_Y_LPARAM(lp)-kToolbarHeight,b,down);SetFocus(hwnd);}
+ if(GET_Y_LPARAM(lp)>=g_toolbarHeight){int b=msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP?1:(msg==WM_MBUTTONDOWN||msg==WM_MBUTTONUP?2:3);bool down=msg==WM_LBUTTONDOWN||msg==WM_MBUTTONDOWN||msg==WM_RBUTTONDOWN;arbor::cef::CefRuntime::MouseButton(GET_X_LPARAM(lp),GET_Y_LPARAM(lp)-g_toolbarHeight,b,down);SetFocus(hwnd);}
 #endif
  return 0;case WM_MOUSEWHEEL:
 #ifdef ARBOR_WITH_CEF
