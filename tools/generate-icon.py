@@ -1,26 +1,17 @@
 #!/usr/bin/env python3
-"""Render Arbor's simple SVG icon to a multi-resolution Windows ICO.
-
-The current icon uses only polygonal M/L/H/V/Z path commands and linear
-gradients. Rendering those directly keeps the build independent of native
-Cairo/GTK installations.
-"""
+"""Generate Arbor's Windows ICO from its canonical geometric SVG."""
 from __future__ import annotations
 import argparse
 import re
 import xml.etree.ElementTree as ET
-from io import BytesIO
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-NUMBER = re.compile(r"[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?")
-TOKEN = re.compile(r"[MmLlHhVvZz]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?")
-
 def parse_path(data: str) -> list[tuple[float, float]]:
-    tokens = TOKEN.findall(data)
+    tokens = re.findall(r"[MmLlHhVvZz]|[-+]?(?:\\d*\\.)?\\d+(?:[eE][-+]?\\d+)?", data)
     points: list[tuple[float, float]] = []
     i = 0
-    command = ""
+    command = None
     x = y = 0.0
     start = (0.0, 0.0)
     while i < len(tokens):
@@ -28,11 +19,17 @@ def parse_path(data: str) -> list[tuple[float, float]]:
             command = tokens[i]
             i += 1
             if command in "Zz":
-                if points and points[-1] != start:
-                    points.append(start)
+                points.append(start)
+                x, y = start
+                command = None
                 continue
+        if command is None:
+            raise ValueError("SVG path data is missing a command")
         if command in "MmLl":
-            nx, ny = float(tokens[i]), float(tokens[i + 1]); i += 2
+            if i + 1 >= len(tokens) or tokens[i].isalpha() or tokens[i + 1].isalpha():
+                raise ValueError("SVG coordinate pair is incomplete")
+            nx, ny = float(tokens[i]), float(tokens[i + 1])
+            i += 2
             if command.islower():
                 nx, ny = x + nx, y + ny
             x, y = nx, ny
@@ -52,70 +49,65 @@ def parse_path(data: str) -> list[tuple[float, float]]:
             raise ValueError(f"Unsupported SVG path command: {command}")
     return points
 
-def color_at(stops: list[tuple[float, tuple[int,int,int]]], t: float) -> tuple[int,int,int]:
-    t = max(0.0, min(1.0, t))
-    for index in range(1, len(stops)):
-        if t <= stops[index][0]:
-            a, ca = stops[index - 1]
-            b, cb = stops[index]
-            f = 0.0 if b == a else (t - a) / (b - a)
-            return tuple(round(ca[k] + (cb[k] - ca[k]) * f) for k in range(3))
+def hex_color(value: str) -> tuple[int,int,int]:
+    value=value.lstrip("#")
+    return tuple(int(value[i:i+2],16) for i in (0,2,4))
+
+def color_at(stops, t):
+    t=max(0.0,min(1.0,t))
+    for j in range(1,len(stops)):
+        if t<=stops[j][0]:
+            a,ca=stops[j-1]; b,cb=stops[j]
+            f=0 if b==a else (t-a)/(b-a)
+            return tuple(round(ca[k]+(cb[k]-ca[k])*f) for k in range(3))
     return stops[-1][1]
 
 def render(svg_path: Path, size: int) -> Image.Image:
-    root = ET.fromstring(svg_path.read_bytes())
-    view = root.attrib.get("viewBox", "0 0 1024 1024").split()
-    vx, vy, vw, vh = map(float, view)
-    scale = 4
-    w = h = size * scale
-    output = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gradients = {}
+    root=ET.fromstring(svg_path.read_bytes())
+    vx,vy,vw,vh=map(float,root.attrib.get("viewBox","0 0 1024 1024").split())
+    scale=4; w=h=size*scale
+    output=Image.new("RGBA",(w,h),(0,0,0,0))
+    gradients={}
     for node in root.findall(".//{*}linearGradient"):
-        x1, y1 = float(node.get("x1", "0")), float(node.get("y1", "0"))
-        x2, y2 = float(node.get("x2", "0")), float(node.get("y2", "0"))
-        stops = []
+        x1,y1=float(node.get("x1","0")),float(node.get("y1","0"))
+        x2,y2=float(node.get("x2","0")),float(node.get("y2","0"))
+        stops=[]
         for stop in node.findall("{*}stop"):
-            offset = float(stop.get("offset", "0").rstrip("%"))
-            if offset > 1: offset /= 100
-            raw = stop.get("stop-color", "#000000").lstrip("#")
-            stops.append((offset, tuple(int(raw[j:j+2],16) for j in (0,2,4))))
-        gradients[node.get("id")] = (x1,y1,x2,y2,sorted(stops))
+            off=float(stop.get("offset","0").rstrip("%"))
+            if off>1: off/=100
+            stops.append((off,hex_color(stop.get("stop-color","#000000"))))
+        gradients[node.get("id")]=(x1,y1,x2,y2,sorted(stops))
     for path in root.findall(".//{*}path"):
-        fill = path.get("fill", "#000000")
+        fill=path.get("fill","#000000")
         if fill.startswith("url(#"):
-            gradient = gradients[fill[5:-1]]
+            x1,y1,x2,y2,stops=gradients[fill[5:-1]]
         else:
-            raw = fill.lstrip("#")
-            gradient = (0,0,0,0,[(0,tuple(int(raw[j:j+2],16) for j in (0,2,4)))])
-        x1,y1,x2,y2,stops = gradient
-        points = parse_path(path.get("d", ""))
-        mask = Image.new("L", (w,h), 0)
-        draw = ImageDraw.Draw(mask)
-        coords = [((px-vx)/vw*w, (py-vy)/vh*h) for px,py in points]
-        draw.polygon(coords, fill=255)
-        pixels = Image.new("RGBA", (w,h))
-        pix = pixels.load()
-        dx,dy=x2-x1,y2-y1
-        denom=dx*dx+dy*dy
+            x1=y1=x2=y2=0
+            stops=[(0,hex_color(fill))]
+        points=parse_path(path.get("d",""))
+        mask=Image.new("L",(w,h),0)
+        coords=[((px-vx)/vw*w,(py-vy)/vh*h) for px,py in points]
+        ImageDraw.Draw(mask).polygon(coords,fill=255)
+        layer=Image.new("RGBA",(w,h))
+        pix=layer.load()
+        dx,dy=x2-x1,y2-y1; denom=dx*dx+dy*dy
         for py in range(h):
-            ny=vy/vh + (py/h)
+            ny=vy+py/h*vh
             for px in range(w):
-                nx=vx/vw + (px/w)
-                t=0.0 if denom==0 else ((nx-x1)*dx+(ny-y1)*dy)/denom
+                nx=vx+px/w*vw
+                t=0 if denom==0 else ((nx-x1)*dx+(ny-y1)*dy)/denom
                 pix[px,py]=(*color_at(stops,t),255)
-        pixels.putalpha(mask)
-        output.alpha_composite(pixels)
-    return output.resize((size,size), Image.Resampling.LANCZOS)
+        layer.putalpha(mask)
+        output.alpha_composite(layer)
+    return output.resize((size,size),Image.Resampling.LANCZOS)
 
-def main() -> None:
-    parser=argparse.ArgumentParser()
-    parser.add_argument("--svg",type=Path,required=True)
-    parser.add_argument("--output",type=Path,required=True)
-    args=parser.parse_args()
-    images=[render(args.svg, n) for n in (16,24,32,48,64,128,256)]
-    args.output.parent.mkdir(parents=True,exist_ok=True)
-    images[-1].save(args.output,format="ICO",
-        sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--svg",type=Path,required=True)
+    p.add_argument("--output",type=Path,required=True)
+    a=p.parse_args()
+    images=[render(a.svg,n) for n in (16,24,32,48,64,128,256)]
+    a.output.parent.mkdir(parents=True,exist_ok=True)
+    images[-1].save(a.output,format="ICO",sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
 
-if __name__ == "__main__":
-    main()
+if __name__=="__main__": main()
