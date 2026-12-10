@@ -53,11 +53,24 @@ LRESULT CALLBACK WindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){switch(msg){
 #ifdef ARBOR_WITH_CEF
  arbor::cef::CefRuntime::Resize(std::max(1,w),std::max(1,h-g_toolbarHeight));
 #endif
- return 0;}case WM_DPICHANGED:{const UINT dpi=HIWORD(wp);g_toolbarHeight=ScaleForDpi(76,dpi);const RECT* suggested=reinterpret_cast<const RECT*>(lp);if(suggested)SetWindowPos(hwnd,nullptr,suggested->left,suggested->top,suggested->right-suggested->left,suggested->bottom-suggested->top,SWP_NOZORDER|SWP_NOACTIVATE);if(g_address){MoveWindow(g_address,ScaleForDpi(130,dpi),ScaleForDpi(16,dpi),std::max(ScaleForDpi(100,dpi),static_cast<int>(LOWORD(GetClientRect(hwnd,&(RECT{}))))),ScaleForDpi(34,dpi),TRUE);}#ifdef ARBOR_WITH_CEF
+ return 0;}case WM_DPICHANGED:{
+ const UINT dpi=HIWORD(wp);g_toolbarHeight=ScaleForDpi(76,dpi);
+ const RECT* suggested=reinterpret_cast<const RECT*>(lp);
+ if(suggested)SetWindowPos(hwnd,nullptr,suggested->left,suggested->top,suggested->right-suggested->left,suggested->bottom-suggested->top,SWP_NOZORDER|SWP_NOACTIVATE);
+ RECT client{};GetClientRect(hwnd,&client);
+ const int left=ScaleForDpi(130,dpi),top=ScaleForDpi(16,dpi),height=ScaleForDpi(34,dpi);
+ const int goWidth=ScaleForDpi(64,dpi),rightMargin=ScaleForDpi(12,dpi);
+ if(g_address)MoveWindow(g_address,left,top,std::max(ScaleForDpi(100,dpi),client.right-left-goWidth-ScaleForDpi(12,dpi)),height,TRUE);
+ if(HWND go=GetDlgItem(hwnd,kGoId))MoveWindow(go,client.right-goWidth-rightMargin,top,goWidth,height,TRUE);
+ if(HWND back=GetDlgItem(hwnd,kBackId))MoveWindow(back,ScaleForDpi(12,dpi),top,ScaleForDpi(34,dpi),height,TRUE);
+ if(HWND forward=GetDlgItem(hwnd,kForwardId))MoveWindow(forward,ScaleForDpi(50,dpi),top,ScaleForDpi(34,dpi),height,TRUE);
+ if(HWND reload=GetDlgItem(hwnd,kReloadId))MoveWindow(reload,ScaleForDpi(88,dpi),top,ScaleForDpi(34,dpi),height,TRUE);
+#ifdef ARBOR_WITH_CEF
  arbor::cef::CefRuntime::SetToolbarHeight(g_toolbarHeight);
- RECT client{};GetClientRect(hwnd,&client);arbor::cef::CefRuntime::Resize(std::max(1,client.right),std::max(1,client.bottom-g_toolbarHeight));
+ arbor::cef::CefRuntime::Resize(std::max(1,client.right),std::max(1,client.bottom-g_toolbarHeight));
 #endif
- InvalidateRect(hwnd,nullptr,TRUE);return 0;}case WM_PAINT:{PAINTSTRUCT ps;HDC dc=BeginPaint(hwnd,&ps);RECT r;GetClientRect(hwnd,&r);FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));RECT content{0,g_toolbarHeight,r.right,r.bottom};
+ InvalidateRect(hwnd,nullptr,TRUE);return 0;
+ }case WM_PAINT:{PAINTSTRUCT ps;HDC dc=BeginPaint(hwnd,&ps);RECT r;GetClientRect(hwnd,&r);FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));RECT content{0,g_toolbarHeight,r.right,r.bottom};
 #ifdef ARBOR_WITH_CEF
  arbor::cef::CefRuntime::Paint(dc,0,g_toolbarHeight,r.right,r.bottom-g_toolbarHeight);
 #else
