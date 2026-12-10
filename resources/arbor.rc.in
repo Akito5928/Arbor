@@ -1,0 +1,8 @@
+#include <windows.h>
+#define IDI_ARBOR_ICON 105
+
+IDI_ARBOR_ICON ICON "@CMAKE_CURRENT_SOURCE_DIR@/resources/arbor.ico"
+101 RCDATA "@CMAKE_CURRENT_SOURCE_DIR@/resources/vanilla_ui/index.html"
+102 RCDATA "@CMAKE_CURRENT_SOURCE_DIR@/resources/vanilla_ui/styles/shell.css"
+103 RCDATA "@CMAKE_CURRENT_SOURCE_DIR@/resources/vanilla_ui/scripts/shell.js"
+104 RCDATA "@CMAKE_CURRENT_SOURCE_DIR@/resources/vanilla_ui/manifest.json"

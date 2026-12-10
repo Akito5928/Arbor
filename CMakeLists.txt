@@ -15,6 +15,7 @@ if(WIN32 AND ARBOR_ENABLE_CEF)
 endif()
 
 option(ARBOR_BUILD_TESTS "Build Arbor tests" ON)
+set(ARBOR_RCEDIT_EXECUTABLE "" CACHE FILEPATH "Optional rcedit executable used to set the CEF bootstrap icon")
 option(ARBOR_BUILD_WINDOWS_APP "Build the Windows desktop application" ${WIN32})
 set(ARBOR_CEF_ROOT "" CACHE PATH "Path to an extracted CEF Standard Binary Distribution")
 
@@ -73,7 +74,7 @@ if(ARBOR_BUILD_WINDOWS_APP)
     endif()
 
     enable_language(RC)
-    configure_file(resources/vanilla_ui/vanilla_ui.rc.in "${CMAKE_CURRENT_BINARY_DIR}/vanilla_ui.rc" @ONLY)
+    configure_file(resources/arbor.rc.in "${CMAKE_CURRENT_BINARY_DIR}/arbor.rc" @ONLY)
     if(ARBOR_ENABLE_CEF)
         if(NOT ARBOR_CEF_ROOT OR NOT EXISTS "${ARBOR_CEF_ROOT}/include/cef_app.h")
             message(FATAL_ERROR "Set ARBOR_CEF_ROOT to the project-local extracted CEF Standard Binary Distribution.")
@@ -85,7 +86,7 @@ if(ARBOR_BUILD_WINDOWS_APP)
 
         # CEF M138+ uses its official bootstrap executable for the Chromium sandbox.
         # Arbor's client is a DLL exporting RunWinMain; the bootstrap is staged as Arbor.exe.
-        add_library(ArborClient SHARED src/app/WindowsMain.cpp src/platform/WindowsPlatform.cpp src/cef/CefRuntime.cpp "${CMAKE_CURRENT_BINARY_DIR}/vanilla_ui.rc")
+        add_library(ArborClient SHARED src/app/WindowsMain.cpp src/platform/WindowsPlatform.cpp src/cef/CefRuntime.cpp "${CMAKE_CURRENT_BINARY_DIR}/arbor.rc")
         set_target_properties(ArborClient PROPERTIES OUTPUT_NAME "Arbor" PREFIX "")
         target_include_directories(ArborClient PRIVATE include "${CMAKE_CURRENT_SOURCE_DIR}" "${CEF_INCLUDE_PATH}" "${CEF_ROOT}")
         target_compile_definitions(ArborClient PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX ARBOR_WITH_CEF=1 ${CEF_COMPILER_DEFINES} CEF_USE_SANDBOX CEF_USE_BOOTSTRAP)
@@ -97,6 +98,14 @@ if(ARBOR_BUILD_WINDOWS_APP)
         add_custom_command(TARGET ArborClient POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CEF_ROOT}/Release/bootstrap.exe" "$<TARGET_FILE_DIR:ArborClient>/Arbor.exe"
             COMMENT "Staging the CEF sandbox bootstrap as Arbor.exe")
+        if(ARBOR_RCEDIT_EXECUTABLE AND EXISTS "${ARBOR_RCEDIT_EXECUTABLE}")
+            add_custom_command(TARGET ArborClient POST_BUILD
+                COMMAND "${ARBOR_RCEDIT_EXECUTABLE}" "$<TARGET_FILE_DIR:ArborClient>/Arbor.exe" --set-icon "${CMAKE_CURRENT_SOURCE_DIR}/resources/arbor.ico"
+                COMMENT "Applying the official Arbor icon to the CEF bootstrap executable"
+                VERBATIM)
+        else()
+            message(WARNING "ARBOR_RCEDIT_EXECUTABLE is not set; ArborClient window icons are embedded, but the staged bootstrap EXE keeps its upstream file icon.")
+        endif()
         foreach(_cef_file IN LISTS CEF_BINARY_FILES)
             if(IS_DIRECTORY "${CEF_ROOT}/Release/${_cef_file}")
                 add_custom_command(TARGET ArborClient POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory "${CEF_ROOT}/Release/${_cef_file}" "$<TARGET_FILE_DIR:ArborClient>/${_cef_file}" VERBATIM)
