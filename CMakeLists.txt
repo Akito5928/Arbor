@@ -56,6 +56,7 @@ add_library(arbor_core STATIC
     src/core/Logger.cpp src/core/PortablePaths.cpp src/core/BrowserState.cpp src/core/WindowState.cpp
     src/json/Json.cpp src/storage/Database.cpp
     src/services/BrowserService.cpp src/services/DataServices.cpp
+    src/rendering/SurfaceContracts.cpp
     src/privacy/PrivateSessionManager.cpp src/ui_api/UiApiDispatcher.cpp src/ui_pack/UiPackManager.cpp
 )
 target_include_directories(arbor_core PUBLIC include)
@@ -144,4 +145,9 @@ if(ARBOR_BUILD_TESTS)
     target_include_directories(arbor_rendering_contract_tests PRIVATE include)
     target_compile_features(arbor_rendering_contract_tests PRIVATE cxx_std_20)
     add_test(NAME arbor_rendering_contract_tests COMMAND arbor_rendering_contract_tests)
+
+    add_executable(arbor_surface_contract_tests tests/SurfaceContractsTests.cpp src/rendering/SurfaceContracts.cpp)
+    target_include_directories(arbor_surface_contract_tests PRIVATE include)
+    target_compile_features(arbor_surface_contract_tests PRIVATE cxx_std_20)
+    add_test(NAME arbor_surface_contract_tests COMMAND arbor_surface_contract_tests)
 endif()
