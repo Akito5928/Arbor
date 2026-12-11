@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 def parse_path(data: str) -> list[tuple[float, float]]:
-    tokens = re.findall(r"[MmLlHhVvZz]|[-+]?(?:\d*\\.)?\d+(?:[eE][-+]?\d+)?", data)
+    tokens = re.findall(r"[MmLlHhVvZz]|[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?", data)
     points: list[tuple[float, float]] = []
     i = 0
     command = None
