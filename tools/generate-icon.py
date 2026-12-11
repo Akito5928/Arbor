@@ -90,12 +90,19 @@ def render(svg_path: Path, size: int) -> Image.Image:
         ImageDraw.Draw(mask).polygon(coords,fill=255)
         layer=Image.new("RGBA",(w,h))
         pix=layer.load()
+        # SVG linearGradient defaults to objectBoundingBox coordinates.
+        # Resolve the gradient against this path's own bounds, not the SVG viewBox.
+        min_x=min(p[0] for p in points); max_x=max(p[0] for p in points)
+        min_y=min(p[1] for p in points); max_y=max(p[1] for p in points)
+        box_w=max(max_x-min_x,1e-9); box_h=max(max_y-min_y,1e-9)
         dx,dy=x2-x1,y2-y1; denom=dx*dx+dy*dy
         for py in range(h):
-            ny=vy+py/h*vh
+            ny=vy+(py+0.5)/h*vh
+            gy=(ny-min_y)/box_h
             for px in range(w):
-                nx=vx+px/w*vw
-                t=0 if denom==0 else ((nx-x1)*dx+(ny-y1)*dy)/denom
+                nx=vx+(px+0.5)/w*vw
+                gx=(nx-min_x)/box_w
+                t=0 if denom==0 else ((gx-x1)*dx+(gy-y1)*dy)/denom
                 pix[px,py]=(*color_at(stops,t),255)
         layer.putalpha(mask)
         output.alpha_composite(layer)

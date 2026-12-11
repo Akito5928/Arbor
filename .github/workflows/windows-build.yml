@@ -84,21 +84,31 @@ jobs:
 
       - name: Build
         shell: pwsh
-        run: cmake --build out/build/ci --config Release --target ALL_BUILD --parallel 4
+        run: |
+          $buildTimer = [System.Diagnostics.Stopwatch]::StartNew()
+          cmake --build out/build/ci --config Release --target ALL_BUILD --parallel 4
+          if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
+          $buildTimer.Stop()
+          "ARBOR_BUILD_DURATION_MS=$($buildTimer.ElapsedMilliseconds)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host ('Release build duration: {0:N2} seconds' -f $buildTimer.Elapsed.TotalSeconds)
 
-      - name: Measure staged distribution
+      - name: Run tests
+        shell: pwsh
+        run: ctest --test-dir out/build/ci -C Release --output-on-failure
+
+      - name: Prepare portable distribution
+        shell: pwsh
+        run: ./tools/prepare-portable.ps1 -Root out/build/ci/Release
+
+      - name: Measure portable distribution
         shell: pwsh
         run: |
           $root = 'out/build/ci/Release'
           $files = Get-ChildItem -LiteralPath $root -File -Recurse
           $bytes = ($files | Measure-Object -Property Length -Sum).Sum
-          Write-Host ('Staged files: {0}' -f $files.Count)
-          Write-Host ('Staged size: {0:N2} MiB ({1} bytes)' -f ($bytes / 1MB), $bytes)
+          Write-Host ('Portable runtime files: {0}' -f $files.Count)
+          Write-Host ('Portable extracted size: {0:N2} MiB ({1} bytes)' -f ($bytes / 1MB), $bytes)
           $files | Sort-Object Length -Descending | Select-Object -First 30 FullName, Length | Format-Table -AutoSize
-
-      - name: Run tests
-        shell: pwsh
-        run: ctest --test-dir out/build/ci -C Release --output-on-failure
 
       - name: Upload portable build
         if: success()
