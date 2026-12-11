@@ -1,9 +1,0 @@
-{
-  "id": "com.example.arbor-ui",
-  "name": "My Arbor UI",
-  "version": "1.0.0",
-  "arborVersion": "1.0.0",
-  "uiApiVersion": "1.0",
-  "entry": "index.html",
-  "permissions": ["tabs.read", "tabs.create", "tabs.close", "navigation.control"]
-}

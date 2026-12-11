@@ -1,6 +1,0 @@
-#include <windows.h>
-
-101 RCDATA "index.html"
-102 RCDATA "styles/shell.css"
-103 RCDATA "scripts/shell.js"
-104 RCDATA "manifest.json"
