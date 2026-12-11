@@ -1,0 +1,10 @@
+/out/
+/third_party/
+/data/
+/logs/
+/ui_packs/
+*.db
+*.db-shm
+*.db-wal
+*.log
+CMakeUserPresets.json

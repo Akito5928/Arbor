@@ -1,0 +1,121 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'icon.svg'
+      - 'resources/**'
+      - 'config/**'
+      - 'include/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'docs/**'
+      - 'tools/**'
+      - '.github/workflows/windows-build.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'icon.svg'
+      - 'resources/**'
+      - 'config/**'
+      - 'include/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'docs/**'
+      - 'tools/**'
+      - '.github/workflows/windows-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows x64 / CEF
+    runs-on: windows-2022
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache pinned CEF SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/downloads
+            third_party/cef
+          key: cef-sdk-${{ hashFiles('config/cef-version.txt') }}-windows-2022
+          restore-keys: |
+            cef-sdk-${{ hashFiles('config/cef-version.txt') }}-
+
+      - name: Download and extract CEF
+        shell: pwsh
+        run: ./tools/setup-cef.ps1 -KeepArchive
+
+      - name: Generate application icon
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pillow
+          python tools/generate-icon.py --svg icon.svg --output resources/arbor.ico
+
+      - name: Prepare bootstrap icon editor
+        shell: pwsh
+        run: ./tools/download-rcedit.ps1 -Destination out/tools/rcedit-x64.exe
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -S . -B out/build/ci -G "Visual Studio 17 2022" -A x64 `
+            -DARBOR_BUILD_WINDOWS_APP=ON `
+            -DARBOR_BUILD_TESTS=ON `
+            -DARBOR_ENABLE_CEF=ON `
+            -DARBOR_CEF_ROOT="${{ github.workspace }}/third_party/cef" `
+            -DARBOR_RCEDIT_EXECUTABLE="${{ github.workspace }}/out/tools/rcedit-x64.exe"
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $buildTimer = [System.Diagnostics.Stopwatch]::StartNew()
+          cmake --build out/build/ci --config Release --target ALL_BUILD --parallel 4
+          if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
+          $buildTimer.Stop()
+          "ARBOR_BUILD_DURATION_MS=$($buildTimer.ElapsedMilliseconds)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host ('Release build duration: {0:N2} seconds' -f $buildTimer.Elapsed.TotalSeconds)
+
+      - name: Run tests
+        shell: pwsh
+        run: ctest --test-dir out/build/ci -C Release --output-on-failure
+
+      - name: Prepare portable distribution
+        shell: pwsh
+        run: ./tools/prepare-portable.ps1 -Root out/build/ci/Release
+
+      - name: Measure portable distribution
+        shell: pwsh
+        run: |
+          $root = 'out/build/ci/Release'
+          $files = Get-ChildItem -LiteralPath $root -File -Recurse
+          $bytes = ($files | Measure-Object -Property Length -Sum).Sum
+          Write-Host ('Portable runtime files: {0}' -f $files.Count)
+          Write-Host ('Portable extracted size: {0:N2} MiB ({1} bytes)' -f ($bytes / 1MB), $bytes)
+          $files | Sort-Object Length -Descending | Select-Object -First 30 FullName, Length | Format-Table -AutoSize
+
+      - name: Upload portable build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arbor-windows-x64-Release
+          path: out/build/ci/Release/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 9

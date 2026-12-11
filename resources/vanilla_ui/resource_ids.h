@@ -1,0 +1,6 @@
+#pragma once
+#define IDR_VANILLA_INDEX 101
+#define IDR_VANILLA_CSS 102
+#define IDR_VANILLA_JS 103
+#define IDR_VANILLA_MANIFEST 104
+#define IDI_ARBOR_ICON 105

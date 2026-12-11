@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Arbor application icon</title>
+  <desc id="desc">A geometric capital A formed from a green left branch and a red right branch on a transparent background.</desc>
+  <defs>
+    <linearGradient id="green" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#078838"/>
+      <stop offset="1" stop-color="#00a442"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f00018"/>
+      <stop offset="1" stop-color="#ff001c"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#green)" d="M512 110 L125 865 H262 L346 702 H542 L599 591 H403 L512 378 Z"/>
+  <path fill="url(#red)" d="M512 110 V378 L764 865 H899 Z"/>
+</svg>

@@ -1,0 +1,26 @@
+#pragma once
+#ifdef ARBOR_WITH_CEF
+#include <windows.h>
+#include <string>
+#include <filesystem>
+#include "arbor/ui_api/UiApiDispatcher.h"
+namespace arbor::cef {
+class CefRuntime final {
+public:
+    static int ExecuteSubprocess(HINSTANCE instance,void* sandboxInfo);
+    static bool Initialize(HINSTANCE instance,HWND host,const std::wstring& cachePath,const std::wstring& initialUrl,const std::wstring& logPath,void* sandboxInfo,ui_api::UiApiDispatcher* dispatcher,const ui_api::UiCallContext& uiContext,const std::filesystem::path& uiRoot,const std::string& uiEntry);
+    static void Shutdown();
+    static bool IsInitialized();
+    static void Navigate(const std::wstring& url);
+    static void Reload();
+    static void SetToolbarHeight(int height);
+    static void Resize(int width,int height);
+    static void Paint(HDC target,int x,int y,int width,int height);
+    static void MouseMove(int x,int y,bool leave=false);
+    static void MouseButton(int x,int y,int button,bool down,int modifiers=0);
+    static void MouseWheel(int x,int y,int delta,int modifiers=0);
+    static void Focus(bool focused);
+    static void Key(UINT message,WPARAM key,LPARAM data);
+};
+} // namespace arbor::cef
+#endif
