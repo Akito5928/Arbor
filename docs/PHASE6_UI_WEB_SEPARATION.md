@@ -43,11 +43,14 @@ This boundary avoids disguising a single active content browser as complete mult
 
 ### 6.2 — Multi-layer composition
 
-- Replace the current single DirectComposition visual with an explicit visual tree.
-- Compose the web surface below the UI surface.
-- Support alpha in the UI surface, clipping the content surface to the Core-provided viewport, resize and DPI changes.
-- Keep the existing software path as a diagnostic fallback; do not silently regress to an opaque single-surface presentation.
-- Add deterministic composition-contract tests where they can run without CEF.
+- [x] Replace the current single DirectComposition visual with an explicit root/content/UI visual tree.
+- [x] Place the content visual below the UI visual with deterministic sibling order.
+- [x] Configure the composition swap chain for premultiplied alpha and clip the content visual to its viewport.
+- [x] Update the content clip when the swap-chain dimensions change; preserve the toolbar offset.
+- [x] Keep the existing software paint path as a diagnostic fallback when composition is unavailable.
+- [x] Add platform-neutral composition-plan validation and host tests for layer order, alpha policy, identity and clipping.
+
+The UI visual is currently an empty composition layer. Its independent CEF browser and swap chain are intentionally added in 6.3; this milestone establishes the compositor tree and alpha-capable presentation contract, not a completed visible UI overlay.
 
 ### 6.3 — Dedicated UI browser
 
