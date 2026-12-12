@@ -30,10 +30,10 @@ int main() {
     assert(!binding.Accepts(first));
     assert(binding.Accepts(second));
 
-    assert(ContentBrowserEvent{second, ContentEventKind::AddressChanged, "https://example.com", 0}.IsValid());
-    assert(!ContentBrowserEvent{second, ContentEventKind::AddressChanged, "arbor-ui://app/index.html", 0}.IsValid());
+    assert((ContentBrowserEvent{second, ContentEventKind::AddressChanged, "https://example.com", 0}.IsValid()));
+    assert((!ContentBrowserEvent{second, ContentEventKind::AddressChanged, "arbor-ui://app/index.html", 0}.IsValid()));
     assert(!ContentBrowserEvent{second, ContentEventKind::AddressChanged, "https://example.com\n", 0}.IsValid());
-    assert(ContentBrowserEvent{second, ContentEventKind::TitleChanged, "Example", 0}.IsValid());
-    assert(!ContentBrowserEvent{{}, ContentEventKind::LoadingStarted, {}, 0}.IsValid());
+    assert((ContentBrowserEvent{second, ContentEventKind::TitleChanged, "Example", 0}.IsValid()));
+    assert((!ContentBrowserEvent{{}, ContentEventKind::LoadingStarted, {}, 0}.IsValid()));
     return 0;
 }
