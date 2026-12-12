@@ -62,10 +62,15 @@ The UI visual is currently an empty composition layer. Its independent CEF brows
 
 ### 6.4 — Dedicated active web-content browser
 
-- Create a separate CEF browser for the active page.
-- Route navigation, title/loading state and relevant browser callbacks to Core.
-- Ensure the content browser cannot call the privileged UI API, including via forged message-router requests.
-- Keep UI and content browser identifiers and lifecycle independent.
+- [x] Keep the active page in its own windowless CEF browser and client, separate from the UI browser.
+- [x] Add a platform-neutral active-content binding associating a Core TabId with a CEF BrowserId and a monotonically increasing generation.
+- [x] Reject stale lifecycle/event notifications unless tab, browser and generation all match the current binding.
+- [x] Validate content-address events and explicitly reject the privileged internal UI origin.
+- [x] Add host tests for binding replacement, stale callbacks, mismatched identities and address validation.
+- [ ] Route CEF address/title/loading callbacks through the host window thread into BrowserService; verify actual navigation state synchronization in the Windows app.
+- [x] Keep UI and content browser identifiers and lifecycle independent.
+
+The CEF content browser is already a distinct browser instance. This milestone adds the Core-facing identity and stale-event contract; the callback-to-BrowserService adapter and live Windows navigation verification remain follow-up work before 6.4 is fully accepted.
 
 ### 6.5 — Input, focus and viewport routing
 
