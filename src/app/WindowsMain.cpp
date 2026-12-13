@@ -9,6 +9,7 @@
 #include "arbor/services/DataServices.h"
 #include "arbor/ui_api/UiApiDispatcher.h"
 #include "arbor/ui_pack/UiPackManager.h"
+#include "arbor/rendering/InputRoutingContracts.h"
 #ifdef ARBOR_WITH_CEF
 #include "arbor/cef/CefRuntime.h"
 #endif
@@ -27,6 +28,10 @@
 
 namespace {
 int g_toolbarHeight=76;
+arbor::rendering::InputRoutingState g_inputRouting;
+arbor::rendering::SurfaceLayout InputLayout(int width,int height){return {{1},{2},{0.0F,0.0F,static_cast<float>(std::max(1,width)),static_cast<float>(std::max(1,height))},{0.0F,static_cast<float>(g_toolbarHeight),static_cast<float>(std::max(1,width)),static_cast<float>(std::max(1,height-g_toolbarHeight))},true,true,true};}
+arbor::rendering::InputTarget HitInputTarget(int x,int y){RECT client{};GetClientRect(g_host,&client);return InputLayout(client.right,client.bottom).HitTest(static_cast<float>(x),static_cast<float>(y));}
+
 int ScaleForDpi(int value,UINT dpi){return MulDiv(value,static_cast<int>(dpi),96);}
 UINT WindowDpi(HWND hwnd){const UINT dpi=GetDpiForWindow(hwnd);return dpi?dpi:96;}constexpr int kAddressId=1001;constexpr int kGoId=1002;constexpr int kBackId=1003;constexpr int kForwardId=1004;constexpr int kReloadId=1005;
 HWND g_address{};HWND g_host{};WNDPROC g_oldAddressProc{};std::unique_ptr<arbor::storage::Database> g_database;std::unique_ptr<arbor::services::BrowserService> g_browser;std::unique_ptr<arbor::services::HistoryService> g_history;std::unique_ptr<arbor::services::BookmarkService> g_bookmarks;std::unique_ptr<arbor::services::SettingsService> g_settings;std::unique_ptr<arbor::services::DownloadService> g_downloads;std::unique_ptr<arbor::services::PermissionManager> g_permissions;std::unique_ptr<arbor::ui_api::UiApiDispatcher> g_uiApi;arbor::WindowId g_activeWindowId{};arbor::TabId g_activeTabId{};
@@ -95,28 +100,25 @@ LRESULT CALLBACK WindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){switch(msg){
 #endif
  EndPaint(hwnd,&ps);return 0;}case WM_MOUSEMOVE:
 #ifdef ARBOR_WITH_CEF
- if(GET_Y_LPARAM(lp)>=g_toolbarHeight)arbor::cef::CefRuntime::MouseMove(GET_X_LPARAM(lp),GET_Y_LPARAM(lp)-g_toolbarHeight);
+ {const int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);const auto target=HitInputTarget(x,y);if(target!=arbor::rendering::InputTarget::None){const int localY=target==arbor::rendering::InputTarget::WebContent?y-g_toolbarHeight:y;arbor::cef::CefRuntime::MouseMove(target,x,localY);}}
 #endif
  return 0;case WM_LBUTTONDOWN:case WM_LBUTTONUP:case WM_RBUTTONDOWN:case WM_RBUTTONUP:case WM_MBUTTONDOWN:case WM_MBUTTONUP:
 #ifdef ARBOR_WITH_CEF
- if(GET_Y_LPARAM(lp)>=g_toolbarHeight){int b=msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP?1:(msg==WM_MBUTTONDOWN||msg==WM_MBUTTONUP?2:3);bool down=msg==WM_LBUTTONDOWN||msg==WM_MBUTTONDOWN||msg==WM_RBUTTONDOWN;arbor::cef::CefRuntime::MouseButton(GET_X_LPARAM(lp),GET_Y_LPARAM(lp)-g_toolbarHeight,b,down);SetFocus(hwnd);}
+ {const int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);const auto target=HitInputTarget(x,y);if(target!=arbor::rendering::InputTarget::None){const int b=msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP?1:(msg==WM_MBUTTONDOWN||msg==WM_MBUTTONUP?2:3);const bool down=msg==WM_LBUTTONDOWN||msg==WM_MBUTTONDOWN||msg==WM_RBUTTONDOWN;if(down){(void)g_inputRouting.RoutePointer(InputLayout(std::max(1,static_cast<int>(LOWORD(GetClientRect))),1),static_cast<float>(x),static_cast<float>(y));g_inputRouting.SetFocusedTarget(target);SetFocus(hwnd);arbor::cef::CefRuntime::Focus(target,true);}const int localY=target==arbor::rendering::InputTarget::WebContent?y-g_toolbarHeight:y;arbor::cef::CefRuntime::MouseButton(target,x,localY,b,down);}}
 #endif
  return 0;case WM_MOUSEWHEEL:
 #ifdef ARBOR_WITH_CEF
- {POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(hwnd,&p);if(p.y>=g_toolbarHeight)arbor::cef::CefRuntime::MouseWheel(p.x,p.y-g_toolbarHeight,GET_WHEEL_DELTA_WPARAM(wp));}
+ {POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(hwnd,&p);const auto target=HitInputTarget(p.x,p.y);if(target!=arbor::rendering::InputTarget::None){const int localY=target==arbor::rendering::InputTarget::WebContent?p.y-g_toolbarHeight:p.y;arbor::cef::CefRuntime::MouseWheel(target,p.x,localY,GET_WHEEL_DELTA_WPARAM(wp));}}
 #endif
  return 0;case WM_SETFOCUS:
-#ifdef ARBOR_WITH_CEF
- arbor::cef::CefRuntime::Focus(true);
-#endif
  return 0;case WM_KILLFOCUS:
 #ifdef ARBOR_WITH_CEF
- arbor::cef::CefRuntime::Focus(false);
+ if(wp!=reinterpret_cast<WPARAM>(g_address))arbor::cef::CefRuntime::Focus(g_inputRouting.FocusedTarget(),false);
 #endif
  return 0;case WM_KEYDOWN:case WM_KEYUP:case WM_CHAR:case WM_SYSKEYDOWN:case WM_SYSKEYUP:
  if(GetFocus()==g_address&&msg==WM_KEYDOWN&&wp==VK_RETURN){NavigateAddress();return 0;}
 #ifdef ARBOR_WITH_CEF
- if(GetFocus()!=g_address)arbor::cef::CefRuntime::Key(msg,wp,lp);
+ if(GetFocus()!=g_address){const auto route=g_inputRouting.RouteFocused(arbor::rendering::InputEventKind::Keyboard);if(route.IsRoutable())arbor::cef::CefRuntime::Key(route.target,msg,wp,lp);}
 #endif
  return 0;case WM_DESTROY:PostQuitMessage(0);return 0;}return DefWindowProcW(hwnd,msg,wp,lp);}
 }
