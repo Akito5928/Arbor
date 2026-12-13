@@ -4,6 +4,7 @@
 #endif
 #include "arbor/core/BrowserState.h"
 #include "arbor/core/WindowState.h"
+#include "arbor/rendering/ContentBrowserContracts.h"
 #include "arbor/privacy/PrivateSessionManager.h"
 #include "arbor/storage/Database.h"
 #include <atomic>
@@ -22,7 +23,7 @@ public:
     [[nodiscard]] std::optional<BrowserWindowState> CreateWindow(ProfileId profileId, BrowsingMode mode = BrowsingMode::Normal, std::uint64_t privateSessionId = 0);
     [[nodiscard]] std::optional<TabState> CreateTab(WindowId windowId, std::string url = "about:blank");
     bool CloseTab(TabId tabId); bool CloseWindow(WindowId windowId);
-    bool Navigate(TabId tabId, std::string url); bool GoBack(TabId tabId); bool GoForward(TabId tabId); bool Reload(TabId tabId); bool SetActiveTab(WindowId windowId, TabId tabId);
+    bool Navigate(TabId tabId, std::string url); bool ApplyContentEvent(const rendering::ContentBrowserEvent& event); bool GoBack(TabId tabId); bool GoForward(TabId tabId); bool Reload(TabId tabId); bool SetActiveTab(WindowId windowId, TabId tabId);
     bool MoveTab(TabId tabId, std::size_t newIndex); bool SetTabPinned(TabId tabId, bool pinned); bool SetTabMuted(TabId tabId, bool muted);
     [[nodiscard]] const TabState* FindTab(TabId id) const;
     [[nodiscard]] const BrowserWindowState* FindWindow(WindowId id) const;
