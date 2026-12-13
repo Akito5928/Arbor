@@ -56,7 +56,7 @@ add_library(arbor_core STATIC
     src/core/Logger.cpp src/core/PortablePaths.cpp src/core/BrowserState.cpp src/core/WindowState.cpp
     src/json/Json.cpp src/storage/Database.cpp
     src/services/BrowserService.cpp src/services/DataServices.cpp
-    src/rendering/SurfaceContracts.cpp src/rendering/CompositionContracts.cpp src/rendering/ContentBrowserContracts.cpp
+    src/rendering/SurfaceContracts.cpp src/rendering/CompositionContracts.cpp src/rendering/ContentBrowserContracts.cpp src/rendering/InputRoutingContracts.cpp
     src/privacy/PrivateSessionManager.cpp src/ui_api/UiApiDispatcher.cpp src/ui_pack/UiPackManager.cpp
 )
 target_include_directories(arbor_core PUBLIC include)
@@ -161,3 +161,8 @@ endif()
     target_include_directories(arbor_content_browser_contract_tests PRIVATE include)
     target_compile_features(arbor_content_browser_contract_tests PRIVATE cxx_std_20)
     add_test(NAME arbor_content_browser_contract_tests COMMAND arbor_content_browser_contract_tests)
+
+    add_executable(arbor_input_routing_contract_tests tests/InputRoutingContractsTests.cpp src/rendering/SurfaceContracts.cpp src/rendering/InputRoutingContracts.cpp)
+    target_include_directories(arbor_input_routing_contract_tests PRIVATE include)
+    target_compile_features(arbor_input_routing_contract_tests PRIVATE cxx_std_20)
+    add_test(NAME arbor_input_routing_contract_tests COMMAND arbor_input_routing_contract_tests)
