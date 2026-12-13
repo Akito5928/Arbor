@@ -3,12 +3,15 @@
 #include <windows.h>
 #include <string>
 #include <filesystem>
+#include <vector>
+#include "arbor/rendering/ContentBrowserContracts.h"
 #include "arbor/ui_api/UiApiDispatcher.h"
 namespace arbor::cef {
 class CefRuntime final {
 public:
     static int ExecuteSubprocess(HINSTANCE instance,void* sandboxInfo);
-    static bool Initialize(HINSTANCE instance,HWND host,const std::wstring& cachePath,const std::wstring& initialUrl,const std::wstring& logPath,void* sandboxInfo,ui_api::UiApiDispatcher* dispatcher,const ui_api::UiCallContext& uiContext,const std::filesystem::path& uiRoot,const std::string& uiEntry);
+    static bool Initialize(HINSTANCE instance,HWND host,const std::wstring& cachePath,const std::wstring& initialUrl,const std::wstring& logPath,void* sandboxInfo,ui_api::UiApiDispatcher* dispatcher,const ui_api::UiCallContext& uiContext,const std::filesystem::path& uiRoot,const std::string& uiEntry,TabId initialTabId,BrowserId initialBrowserId);
+    static std::vector<rendering::ContentBrowserEvent> DrainContentEvents();
     static void Shutdown();
     static bool IsInitialized();
     static void Navigate(const std::wstring& url);
