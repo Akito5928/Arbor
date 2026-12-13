@@ -104,7 +104,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){switch(msg){
 #endif
  return 0;case WM_LBUTTONDOWN:case WM_LBUTTONUP:case WM_RBUTTONDOWN:case WM_RBUTTONUP:case WM_MBUTTONDOWN:case WM_MBUTTONUP:
 #ifdef ARBOR_WITH_CEF
- {const int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);const auto target=HitInputTarget(x,y);if(target!=arbor::rendering::InputTarget::None){const int b=msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP?1:(msg==WM_MBUTTONDOWN||msg==WM_MBUTTONUP?2:3);const bool down=msg==WM_LBUTTONDOWN||msg==WM_MBUTTONDOWN||msg==WM_RBUTTONDOWN;if(down){(void)g_inputRouting.RoutePointer(InputLayout(std::max(1,static_cast<int>(LOWORD(GetClientRect))),1),static_cast<float>(x),static_cast<float>(y));g_inputRouting.SetFocusedTarget(target);SetFocus(hwnd);arbor::cef::CefRuntime::Focus(target,true);}const int localY=target==arbor::rendering::InputTarget::WebContent?y-g_toolbarHeight:y;arbor::cef::CefRuntime::MouseButton(target,x,localY,b,down);}}
+ {const int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);const auto target=HitInputTarget(x,y);if(target!=arbor::rendering::InputTarget::None){const int b=msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP?1:(msg==WM_MBUTTONDOWN||msg==WM_MBUTTONUP?2:3);const bool down=msg==WM_LBUTTONDOWN||msg==WM_MBUTTONDOWN||msg==WM_RBUTTONDOWN;if(down){g_inputRouting.SetFocusedTarget(target);SetFocus(hwnd);arbor::cef::CefRuntime::Focus(target,true);}const int localY=target==arbor::rendering::InputTarget::WebContent?y-g_toolbarHeight:y;arbor::cef::CefRuntime::MouseButton(target,x,localY,b,down);}}
 #endif
  return 0;case WM_MOUSEWHEEL:
 #ifdef ARBOR_WITH_CEF
