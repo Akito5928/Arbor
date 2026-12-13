@@ -31,6 +31,42 @@ std::optional<TabState> BrowserService::CreateTab(WindowId windowId,std::string 
 bool BrowserService::CloseTab(TabId id){auto it=tabs_.find(id);if(it==tabs_.end())return false;auto* w=const_cast<BrowserWindowState*>(windows_.FindWindow(it->second.windowId));if(w){w->tabOrder.erase(std::remove(w->tabOrder.begin(),w->tabOrder.end(),id),w->tabOrder.end());if(w->activeTabId==id)w->activeTabId=w->tabOrder.empty()?0:w->tabOrder.back();if(w->mode==BrowsingMode::Normal){auto a=db_.Prepare("UPDATE windows SET active_tab_id=? WHERE id=?");a.Bind(1,storage::SqlValue{static_cast<std::int64_t>(w->activeTabId)});a.Bind(2,storage::SqlValue{static_cast<std::int64_t>(w->id)});a.Step();auto position=db_.Prepare("SELECT position FROM tabs WHERE id=?");position.Bind(1,storage::SqlValue{static_cast<std::int64_t>(id)});std::int64_t oldPosition=-1;if(position.Step()&&position.IsRow())oldPosition=position.Int64(0);auto s=db_.Prepare("DELETE FROM tabs WHERE id=?");s.Bind(1,storage::SqlValue{static_cast<std::int64_t>(id)});s.Step();if(oldPosition>=0){auto order=db_.Prepare("UPDATE tabs SET position=position-1 WHERE window_id=? AND position>?");order.Bind(1,storage::SqlValue{static_cast<std::int64_t>(w->id)});order.Bind(2,storage::SqlValue{oldPosition});order.Step();}}}navigation_.erase(id);tabs_.erase(it);return true;}
 bool BrowserService::CloseWindow(WindowId id){auto* w=windows_.FindWindow(id);if(!w)return false;auto ids=w->tabOrder;const auto mode=w->mode;const auto sessionId=w->privateSessionId;for(auto t:ids)CloseTab(t);if(mode==BrowsingMode::Normal){auto s=db_.Prepare("DELETE FROM windows WHERE id=?");s.Bind(1,storage::SqlValue{static_cast<std::int64_t>(id)});s.Step();}const bool removed=windows_.RemoveWindow(id);if(removed&&mode==BrowsingMode::Private){const auto* session=privateSessions_.Find(sessionId);const bool last=session&&session->windowCount==1;const bool detached=privateSessions_.DetachWindow(sessionId);if(last&&detached&&privateSessionClosed_)privateSessionClosed_(sessionId);}return removed;}
 bool BrowserService::Navigate(TabId id,std::string url){auto it=tabs_.find(id);if(it==tabs_.end()||!IsAllowedNavigationUrl(url))return false;auto& h=navigation_[id];if(!h.entries.empty()&&h.index+1<h.entries.size())h.entries.erase(h.entries.begin()+static_cast<std::ptrdiff_t>(h.index+1),h.entries.end());h.entries.push_back(url);h.index=h.entries.size()-1;it->second.url=std::move(url);it->second.title=it->second.url;it->second.loadState=TabLoadState::Loading;auto* w=windows_.FindWindow(it->second.windowId);if(w&&w->mode==BrowsingMode::Normal){auto s=db_.Prepare("UPDATE tabs SET url=?,title=? WHERE id=?");s.Bind(1,it->second.url);s.Bind(2,it->second.title);s.Bind(3,storage::SqlValue{static_cast<std::int64_t>(id)});s.Step();}return true;}
+bool BrowserService::ApplyContentEvent(const rendering::ContentBrowserEvent& event){
+    if(!event.IsValid())return false;
+    auto it=tabs_.find(event.binding.tabId);
+    if(it==tabs_.end()||it->second.browserId!=event.binding.browserId)return false;
+    auto* window=windows_.FindWindow(it->second.windowId);
+    if(!window||window->activeTabId!=event.binding.tabId)return false;
+    auto& tab=it->second;
+    switch(event.kind){
+    case rendering::ContentEventKind::AddressChanged:{
+        if(!IsAllowedNavigationUrl(event.value)||event.value=="arbor-ui://app"||event.value.starts_with("arbor-ui://app/"))return false;
+        tab.url=event.value;
+        auto& history=navigation_[tab.id];
+        if(history.entries.empty()){history.entries.push_back(tab.url);history.index=0;}
+        else if(history.index<history.entries.size())history.entries[history.index]=tab.url;
+        else {history.entries.push_back(tab.url);history.index=history.entries.size()-1;}
+        break;
+    }
+    case rendering::ContentEventKind::TitleChanged:
+        tab.title=event.value.empty()?tab.url:event.value;
+        break;
+    case rendering::ContentEventKind::LoadingStarted:
+        tab.loadState=TabLoadState::Loading;
+        break;
+    case rendering::ContentEventKind::LoadingEnded:
+        tab.loadState=TabLoadState::Loaded;
+        break;
+    case rendering::ContentEventKind::LoadFailed:
+        tab.loadState=TabLoadState::Failed;
+        break;
+    }
+    if(window->mode==BrowsingMode::Normal){
+        auto update=db_.Prepare("UPDATE tabs SET url=?,title=? WHERE id=?");
+        if(!update.Bind(1,tab.url)||!update.Bind(2,tab.title)||!update.Bind(3,storage::SqlValue{static_cast<std::int64_t>(tab.id)})||!update.Step())return false;
+    }
+    return true;
+}
 bool BrowserService::GoBack(TabId id){auto i=tabs_.find(id);auto h=navigation_.find(id);if(i==tabs_.end()||h==navigation_.end()||h->second.index==0)return false;--h->second.index;i->second.url=h->second.entries[h->second.index];i->second.loadState=TabLoadState::Loading;auto* w=windows_.FindWindow(i->second.windowId);if(w&&w->mode==BrowsingMode::Normal){auto s=db_.Prepare("UPDATE tabs SET url=? WHERE id=?");s.Bind(1,i->second.url);s.Bind(2,storage::SqlValue{static_cast<std::int64_t>(id)});s.Step();}return true;}
 bool BrowserService::GoForward(TabId id){auto i=tabs_.find(id);auto h=navigation_.find(id);if(i==tabs_.end()||h==navigation_.end()||h->second.index+1>=h->second.entries.size())return false;++h->second.index;i->second.url=h->second.entries[h->second.index];i->second.loadState=TabLoadState::Loading;auto* w=windows_.FindWindow(i->second.windowId);if(w&&w->mode==BrowsingMode::Normal){auto s=db_.Prepare("UPDATE tabs SET url=? WHERE id=?");s.Bind(1,i->second.url);s.Bind(2,storage::SqlValue{static_cast<std::int64_t>(id)});s.Step();}return true;}
 bool BrowserService::Reload(TabId id){auto i=tabs_.find(id);if(i==tabs_.end())return false;i->second.loadState=TabLoadState::Loading;return true;}
