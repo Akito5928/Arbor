@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <vector>
 #include "arbor/rendering/ContentBrowserContracts.h"
+#include "arbor/rendering/SurfaceContracts.h"
 #include "arbor/ui_api/UiApiDispatcher.h"
 namespace arbor::cef {
 class CefRuntime final {
@@ -19,11 +20,11 @@ public:
     static void SetToolbarHeight(int height);
     static void Resize(int width,int height);
     static void Paint(HDC target,int x,int y,int width,int height);
-    static void MouseMove(int x,int y,bool leave=false);
-    static void MouseButton(int x,int y,int button,bool down,int modifiers=0);
-    static void MouseWheel(int x,int y,int delta,int modifiers=0);
-    static void Focus(bool focused);
-    static void Key(UINT message,WPARAM key,LPARAM data);
+    static void MouseMove(rendering::InputTarget target,int x,int y,bool leave=false);
+    static void MouseButton(rendering::InputTarget target,int x,int y,int button,bool down,int modifiers=0);
+    static void MouseWheel(rendering::InputTarget target,int x,int y,int delta,int modifiers=0);
+    static void Focus(rendering::InputTarget target,bool focused);
+    static void Key(rendering::InputTarget target,UINT message,WPARAM key,LPARAM data);
 };
 } // namespace arbor::cef
 #endif
