@@ -12,6 +12,7 @@
 #include "arbor/rendering/InputRoutingContracts.h"
 #ifdef ARBOR_WITH_CEF
 #include "arbor/cef/CefRuntime.h"
+#include "include/internal/cef_types.h"
 #endif
 #include <windows.h>
 #include <windowsx.h>
