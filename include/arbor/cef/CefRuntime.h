@@ -20,11 +20,14 @@ public:
     static void SetToolbarHeight(int height);
     static void Resize(int width,int height);
     static void Paint(HDC target,int x,int y,int width,int height);
-    static void MouseMove(rendering::InputTarget target,int x,int y,bool leave=false);
+    static void MouseMove(rendering::InputTarget target,int x,int y,bool leave=false,int modifiers=0);
     static void MouseButton(rendering::InputTarget target,int x,int y,int button,bool down,int modifiers=0);
     static void MouseWheel(rendering::InputTarget target,int x,int y,int delta,int modifiers=0);
     static void Focus(rendering::InputTarget target,bool focused);
-    static void Key(rendering::InputTarget target,UINT message,WPARAM key,LPARAM data);
+    static void Key(rendering::InputTarget target,UINT message,WPARAM key,LPARAM data,int modifiers=0);
+    static void ImeSetComposition(rendering::InputTarget target,const std::wstring& text);
+    static void ImeCommitText(rendering::InputTarget target,const std::wstring& text);
+    static void ImeFinishComposingText(rendering::InputTarget target);
 };
 } // namespace arbor::cef
 #endif
