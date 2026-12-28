@@ -146,9 +146,9 @@ CefRefPtr<CefBrowser> BrowserForInput(Runtime& runtime,rendering::InputTarget ta
            (target==rendering::InputTarget::WebContent?runtime.browser:CefRefPtr<CefBrowser>{});
 }
 }
-void CefRuntime::MouseMove(rendering::InputTarget target,int x,int y,bool leave){
+void CefRuntime::MouseMove(rendering::InputTarget target,int x,int y,bool leave,int modifiers){
     auto& r=R();auto b=BrowserForInput(r,target);if(!b)return;
-    PostToCefUi([b,x,y,leave]{CefMouseEvent e;e.x=x;e.y=y;b->GetHost()->SendMouseMoveEvent(e,leave);});
+    PostToCefUi([b,x,y,leave,modifiers]{CefMouseEvent e;e.x=x;e.y=y;e.modifiers=modifiers;b->GetHost()->SendMouseMoveEvent(e,leave);});
 }
 void CefRuntime::MouseButton(rendering::InputTarget target,int x,int y,int button,bool down,int modifiers){
     auto& r=R();auto b=BrowserForInput(r,target);if(!b)return;
@@ -166,9 +166,21 @@ void CefRuntime::Focus(rendering::InputTarget target,bool focused){
         if(ui)ui->GetHost()->SetFocus(focused&&target==rendering::InputTarget::BrowserUi);
     });
 }
-void CefRuntime::Key(rendering::InputTarget target,UINT message,WPARAM key,LPARAM data){
+void CefRuntime::Key(rendering::InputTarget target,UINT message,WPARAM key,LPARAM data,int modifiers){
     auto& r=R();auto b=BrowserForInput(r,target);if(!b)return;
-    PostToCefUi([b,message,key,data]{CefKeyEvent e;e.windows_key_code=static_cast<int>(key);e.native_key_code=static_cast<int>(data);e.type=message==WM_KEYDOWN||message==WM_SYSKEYDOWN?KEYEVENT_RAWKEYDOWN:(message==WM_KEYUP||message==WM_SYSKEYUP?KEYEVENT_KEYUP:KEYEVENT_CHAR);if(message==WM_CHAR){e.character=static_cast<char16_t>(key);e.unmodified_character=e.character;}b->GetHost()->SendKeyEvent(e);});
+    PostToCefUi([b,message,key,data,modifiers]{CefKeyEvent e;e.modifiers=modifiers;e.windows_key_code=static_cast<int>(key);e.native_key_code=static_cast<int>(data);e.type=message==WM_KEYDOWN||message==WM_SYSKEYDOWN?KEYEVENT_RAWKEYDOWN:(message==WM_KEYUP||message==WM_SYSKEYUP?KEYEVENT_KEYUP:KEYEVENT_CHAR);if(message==WM_CHAR){e.character=static_cast<char16_t>(key);e.unmodified_character=e.character;}b->GetHost()->SendKeyEvent(e);});
+}
+void CefRuntime::ImeSetComposition(rendering::InputTarget target,const std::wstring& text){
+    auto& r=R();auto b=BrowserForInput(r,target);if(!b)return;
+    PostToCefUi([b,text]{std::vector<CefCompositionUnderline> underlines;const CefRange selection(0,static_cast<int>(text.size()));b->GetHost()->ImeSetComposition(CefString(text),underlines,CefRange(),selection);});
+}
+void CefRuntime::ImeCommitText(rendering::InputTarget target,const std::wstring& text){
+    auto& r=R();auto b=BrowserForInput(r,target);if(!b)return;
+    PostToCefUi([b,text]{b->GetHost()->ImeCommitText(CefString(text),CefRange(),0);});
+}
+void CefRuntime::ImeFinishComposingText(rendering::InputTarget target){
+    auto& r=R();auto b=BrowserForInput(r,target);if(!b)return;
+    PostToCefUi([b]{b->GetHost()->ImeFinishComposingText(false);});
 }
 }
 #endif
