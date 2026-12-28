@@ -15,7 +15,7 @@
 #endif
 #include <windows.h>
 #include <windowsx.h>
-#include <windowsx.h>
+#include <imm.h>
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -30,6 +30,8 @@ namespace {
 int g_toolbarHeight=76;
 HWND g_host{};
 arbor::rendering::InputRoutingState g_inputRouting;
+arbor::rendering::InputTarget g_pointerCaptureTarget{arbor::rendering::InputTarget::None};
+UINT g_mouseButtons{};
 arbor::rendering::SurfaceLayout InputLayout(int width,int height){return {{1},{2},{0.0F,0.0F,static_cast<float>(std::max(1,width)),static_cast<float>(std::max(1,height))},{0.0F,static_cast<float>(g_toolbarHeight),static_cast<float>(std::max(1,width)),static_cast<float>(std::max(1,height-g_toolbarHeight))},true,true,true};}
 arbor::rendering::InputTarget HitInputTarget(int x,int y){RECT client{};GetClientRect(g_host,&client);return InputLayout(client.right,client.bottom).HitTest(static_cast<float>(x),static_cast<float>(y));}
 
@@ -62,6 +64,24 @@ void ApplyCefContentEvents(){
   if(event.kind==arbor::rendering::ContentEventKind::TitleChanged&&event.binding.tabId==g_activeTabId){const std::wstring title=Utf8ToWide(tab->title)+L" - Arbor";SetWindowTextW(g_host,title.c_str());}
  }
 #endif
+}
+std::wstring ReadImeString(HIMC context,DWORD index){
+    const LONG bytes=ImmGetCompositionStringW(context,index,nullptr,0);
+    if(bytes<=0||bytes%static_cast<LONG>(sizeof(wchar_t))!=0)return{};
+    std::wstring value(static_cast<std::size_t>(bytes)/sizeof(wchar_t),L'\0');
+    const LONG copied=ImmGetCompositionStringW(context,index,value.data(),static_cast<DWORD>(bytes));
+    if(copied!=bytes)return{};
+    return value;
+}
+int CefMouseModifiers(){
+    int flags=0;
+    if(GetKeyState(VK_SHIFT)&0x8000)flags|=EVENTFLAG_SHIFT_DOWN;
+    if(GetKeyState(VK_CONTROL)&0x8000)flags|=EVENTFLAG_CONTROL_DOWN;
+    if(GetKeyState(VK_MENU)&0x8000)flags|=EVENTFLAG_ALT_DOWN;
+    if(GetKeyState(VK_LBUTTON)&0x8000)flags|=EVENTFLAG_LEFT_MOUSE_BUTTON;
+    if(GetKeyState(VK_MBUTTON)&0x8000)flags|=EVENTFLAG_MIDDLE_MOUSE_BUTTON;
+    if(GetKeyState(VK_RBUTTON)&0x8000)flags|=EVENTFLAG_RIGHT_MOUSE_BUTTON;
+    return flags;
 }
 LRESULT CALLBACK WindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){switch(msg){case WM_CREATE:{g_host=hwnd;g_toolbarHeight=ScaleForDpi(76,WindowDpi(hwnd));CreateWindowExW(0,L"BUTTON",L"←",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,12,16,34,34,hwnd,reinterpret_cast<HMENU>(kBackId),GetModuleHandleW(nullptr),nullptr);CreateWindowExW(0,L"BUTTON",L"→",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,50,16,34,34,hwnd,reinterpret_cast<HMENU>(kForwardId),GetModuleHandleW(nullptr),nullptr);CreateWindowExW(0,L"BUTTON",L"↻",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,88,16,34,34,hwnd,reinterpret_cast<HMENU>(kReloadId),GetModuleHandleW(nullptr),nullptr);g_address=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"https://example.com",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,130,16,700,34,hwnd,reinterpret_cast<HMENU>(kAddressId),GetModuleHandleW(nullptr),nullptr);g_oldAddressProc=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(g_address,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(AddressProc)));CreateWindowExW(0,L"BUTTON",L"Go",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,842,16,60,34,hwnd,reinterpret_cast<HMENU>(kGoId),GetModuleHandleW(nullptr),nullptr);CreateWindowExW(0,L"STATIC",L"Arbor 1.0.0",WS_CHILD|WS_VISIBLE,12,52,400,18,hwnd,nullptr,GetModuleHandleW(nullptr),nullptr);return 0;}case WM_COMMAND:
  if(LOWORD(wp)==kGoId){NavigateAddress();return 0;}
@@ -101,25 +121,44 @@ LRESULT CALLBACK WindowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){switch(msg){
 #endif
  EndPaint(hwnd,&ps);return 0;}case WM_MOUSEMOVE:
 #ifdef ARBOR_WITH_CEF
- {const int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);const auto target=HitInputTarget(x,y);if(target!=arbor::rendering::InputTarget::None){const int localY=target==arbor::rendering::InputTarget::WebContent?y-g_toolbarHeight:y;arbor::cef::CefRuntime::MouseMove(target,x,localY);}}
+ {const int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);const auto target=g_pointerCaptureTarget!=arbor::rendering::InputTarget::None?g_pointerCaptureTarget:HitInputTarget(x,y);if(target!=arbor::rendering::InputTarget::None){const int localY=target==arbor::rendering::InputTarget::WebContent?y-g_toolbarHeight:y;arbor::cef::CefRuntime::MouseMove(target,x,localY,false,CefMouseModifiers());}}
 #endif
- return 0;case WM_LBUTTONDOWN:case WM_LBUTTONUP:case WM_RBUTTONDOWN:case WM_RBUTTONUP:case WM_MBUTTONDOWN:case WM_MBUTTONUP:
+ return 0;
+ case WM_LBUTTONDOWN:case WM_LBUTTONUP:case WM_RBUTTONDOWN:case WM_RBUTTONUP:case WM_MBUTTONDOWN:case WM_MBUTTONUP:
 #ifdef ARBOR_WITH_CEF
- {const int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);const auto target=HitInputTarget(x,y);if(target!=arbor::rendering::InputTarget::None){const int b=msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP?1:(msg==WM_MBUTTONDOWN||msg==WM_MBUTTONUP?2:3);const bool down=msg==WM_LBUTTONDOWN||msg==WM_MBUTTONDOWN||msg==WM_RBUTTONDOWN;if(down){g_inputRouting.SetFocusedTarget(target);SetFocus(hwnd);arbor::cef::CefRuntime::Focus(target,true);}const int localY=target==arbor::rendering::InputTarget::WebContent?y-g_toolbarHeight:y;arbor::cef::CefRuntime::MouseButton(target,x,localY,b,down);}}
+ {const int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);const bool down=msg==WM_LBUTTONDOWN||msg==WM_MBUTTONDOWN||msg==WM_RBUTTONDOWN;const UINT buttonMask=(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP)?MK_LBUTTON:((msg==WM_MBUTTONDOWN||msg==WM_MBUTTONUP)?MK_MBUTTON:MK_RBUTTON);const int b=buttonMask==MK_LBUTTON?1:(buttonMask==MK_MBUTTON?2:3);auto target=g_pointerCaptureTarget;if(target==arbor::rendering::InputTarget::None)target=down?g_inputRouting.RoutePointer(InputLayout([&]{RECT r{};GetClientRect(hwnd,&r);return r.right;}(),[&]{RECT r{};GetClientRect(hwnd,&r);return r.bottom;}()),static_cast<float>(x),static_cast<float>(y)).target:HitInputTarget(x,y);if(target!=arbor::rendering::InputTarget::None){if(down){g_pointerCaptureTarget=target;SetCapture(hwnd);g_mouseButtons|=buttonMask;SetFocus(hwnd);arbor::cef::CefRuntime::Focus(target,true);}const int localY=target==arbor::rendering::InputTarget::WebContent?y-g_toolbarHeight:y;arbor::cef::CefRuntime::MouseButton(target,x,localY,b,down,CefMouseModifiers());if(!down){g_mouseButtons&=~buttonMask;if(g_mouseButtons==0){g_pointerCaptureTarget=arbor::rendering::InputTarget::None;if(GetCapture()==hwnd)ReleaseCapture();}}}}
 #endif
- return 0;case WM_MOUSEWHEEL:
+ return 0;
+ case WM_CAPTURECHANGED:
+    g_pointerCaptureTarget=arbor::rendering::InputTarget::None;g_mouseButtons=0;return 0;
+ case WM_MOUSEWHEEL:
 #ifdef ARBOR_WITH_CEF
- {POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(hwnd,&p);const auto target=HitInputTarget(p.x,p.y);if(target!=arbor::rendering::InputTarget::None){const int localY=target==arbor::rendering::InputTarget::WebContent?p.y-g_toolbarHeight:p.y;arbor::cef::CefRuntime::MouseWheel(target,p.x,localY,GET_WHEEL_DELTA_WPARAM(wp));}}
+ {POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(hwnd,&p);RECT r{};GetClientRect(hwnd,&r);const auto target=g_inputRouting.RouteWheel(InputLayout(r.right,r.bottom),static_cast<float>(p.x),static_cast<float>(p.y)).target;if(target!=arbor::rendering::InputTarget::None){const int localY=target==arbor::rendering::InputTarget::WebContent?p.y-g_toolbarHeight:p.y;arbor::cef::CefRuntime::MouseWheel(target,p.x,localY,GET_WHEEL_DELTA_WPARAM(wp),CefMouseModifiers());}}
 #endif
- return 0;case WM_SETFOCUS:
- return 0;case WM_KILLFOCUS:
+ return 0;
+ case WM_SETFOCUS:
+ return 0;
+ case WM_KILLFOCUS:
 #ifdef ARBOR_WITH_CEF
  if(wp!=reinterpret_cast<WPARAM>(g_address))arbor::cef::CefRuntime::Focus(g_inputRouting.FocusedTarget(),false);
 #endif
- return 0;case WM_KEYDOWN:case WM_KEYUP:case WM_CHAR:case WM_SYSKEYDOWN:case WM_SYSKEYUP:
+ return 0;
+ case WM_IME_STARTCOMPOSITION:
+ return 0;
+ case WM_IME_COMPOSITION:
+#ifdef ARBOR_WITH_CEF
+ {const auto route=g_inputRouting.RouteFocused(arbor::rendering::InputEventKind::Ime);if(route.IsRoutable()){HIMC context=ImmGetContext(hwnd);if(context){if(lp&GCS_RESULTSTR){const auto result=ReadImeString(context,GCS_RESULTSTR);if(!result.empty())arbor::cef::CefRuntime::ImeCommitText(route.target,result);}if(lp&GCS_COMPSTR){const auto composition=ReadImeString(context,GCS_COMPSTR);arbor::cef::CefRuntime::ImeSetComposition(route.target,composition);}ImmReleaseContext(hwnd,context);}}}
+#endif
+ return 0;
+ case WM_IME_ENDCOMPOSITION:
+#ifdef ARBOR_WITH_CEF
+ {const auto route=g_inputRouting.RouteFocused(arbor::rendering::InputEventKind::Ime);if(route.IsRoutable())arbor::cef::CefRuntime::ImeFinishComposingText(route.target);}
+#endif
+ return 0;
+ case WM_KEYDOWN:case WM_KEYUP:case WM_CHAR:case WM_SYSKEYDOWN:case WM_SYSKEYUP:
  if(GetFocus()==g_address&&msg==WM_KEYDOWN&&wp==VK_RETURN){NavigateAddress();return 0;}
 #ifdef ARBOR_WITH_CEF
- if(GetFocus()!=g_address){const auto route=g_inputRouting.RouteFocused(arbor::rendering::InputEventKind::Keyboard);if(route.IsRoutable())arbor::cef::CefRuntime::Key(route.target,msg,wp,lp);}
+ if(GetFocus()!=g_address){const auto route=g_inputRouting.RouteFocused(msg==WM_CHAR?arbor::rendering::InputEventKind::TextInput:arbor::rendering::InputEventKind::Keyboard);if(route.IsRoutable())arbor::cef::CefRuntime::Key(route.target,msg,wp,lp,CefMouseModifiers());}
 #endif
  return 0;case WM_DESTROY:PostQuitMessage(0);return 0;}return DefWindowProcW(hwnd,msg,wp,lp);}
 }
